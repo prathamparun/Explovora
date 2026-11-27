@@ -94,22 +94,45 @@ export async function autocompletePlaces(input: string) {
 const GOOGLE_PLACES_DETAILS_URL =
   "https://places.googleapis.com/v1/places";
 
+interface GoogleOpeningHoursPoint {
+  day?: number;
+  hour?: number;
+  minute?: number;
+  date?: {
+    year: number;
+    month: number;
+    day: number;
+  };
+}
+
+interface GoogleOpeningHoursPeriod {
+  open?: GoogleOpeningHoursPoint;
+  close?: GoogleOpeningHoursPoint;
+}
+
+interface GoogleOpeningHours {
+  openNow?: boolean;
+  weekdayDescriptions?: string[];
+  periods?: GoogleOpeningHoursPeriod[];
+}
+
 export interface GooglePlaceDetailsResponse {
   id: string;
+
   displayName?: {
     text: string;
     languageCode?: string;
   };
+
   formattedAddress?: string;
+
   location?: {
     latitude: number;
     longitude: number;
   };
-  regularOpeningHours?: {
-    openNow?: boolean;
-    weekdayDescriptions?: string[];
-    periods?: unknown[];
-  };
+
+  regularOpeningHours?: GoogleOpeningHours;
+
   businessStatus?: string;
   googleMapsUri?: string;
 }
