@@ -3,6 +3,7 @@ import cors from "cors";
 
 import authRoutes from "./modules/auth/auth.routes";
 import tripRoutes from "./modules/trips/trip.routes";
+import placesRoutes from "./modules/places/places.routes";
 
 const app = express();
 
@@ -16,6 +17,7 @@ app.use(express.json());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/trips", tripRoutes);
+app.use("/api/places", placesRoutes);
 
 app.get("/api/health", (_req, res) => {
   res.json({
