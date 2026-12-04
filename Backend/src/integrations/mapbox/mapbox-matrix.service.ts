@@ -8,6 +8,8 @@ import {
     TravelMatrix,
   } from "./mapbox.types";
   
+  const MAX_MATRIX_COORDINATES = 25;
+  
   export interface MatrixCoordinate {
     latitude: number;
     longitude: number;
@@ -17,6 +19,13 @@ import {
     if (locations.length < 2) {
       throw new MapboxError(
         "At least two locations are required",
+        400,
+      );
+    }
+  
+    if (locations.length > MAX_MATRIX_COORDINATES) {
+      throw new MapboxError(
+        `A maximum of ${MAX_MATRIX_COORDINATES} locations is supported`,
         400,
       );
     }
@@ -50,10 +59,56 @@ import {
           row.every(
             (value) =>
               value === null ||
-              (Number.isFinite(value) && value >= 0),
+              (typeof value === "number" &&
+                Number.isFinite(value) &&
+                value >= 0),
           ),
       )
     );
+  }
+  
+  function validateMapboxResponse(
+    data: unknown,
+    expectedSize: number,
+  ): TravelMatrix {
+    if (
+      typeof data !== "object" ||
+      data === null ||
+      !("code" in data) ||
+      !("durations" in data) ||
+      !("distances" in data)
+    ) {
+      throw new MapboxError(
+        "Invalid Mapbox Matrix API response",
+        502,
+      );
+    }
+  
+    const response = data as MapboxMatrixResponse;
+  
+    if (response.code !== "Ok") {
+      throw new MapboxError(
+        response.message ?? "Mapbox Matrix API request failed",
+        502,
+      );
+    }
+  
+    if (
+      !Array.isArray(response.durations) ||
+      !Array.isArray(response.distances) ||
+      !validateMatrix(response.durations, expectedSize) ||
+      !validateMatrix(response.distances, expectedSize)
+    ) {
+      throw new MapboxError(
+        "Mapbox returned an invalid travel matrix",
+        502,
+      );
+    }
+  
+    return {
+      durations: response.durations,
+      distances: response.distances,
+    };
   }
   
   export async function getDrivingMatrix(
@@ -102,34 +157,16 @@ import {
       );
     }
   
-    const data =
-      (await response.json()) as MapboxMatrixResponse;
+    let data: unknown;
   
-    if (
-      data.code !== "Ok" ||
-      !data.durations ||
-      !data.distances
-    ) {
+    try {
+      data = await response.json();
+    } catch {
       throw new MapboxError(
-        data.message ?? "Invalid travel matrix response",
+        "Mapbox returned an invalid JSON response",
         502,
       );
     }
   
-    const expectedSize = locations.length;
-  
-    if (
-      !validateMatrix(data.durations, expectedSize) ||
-      !validateMatrix(data.distances, expectedSize)
-    ) {
-      throw new MapboxError(
-        "Mapbox returned an invalid travel matrix",
-        502,
-      );
-    }
-  
-    return {
-      durations: data.durations,
-      distances: data.distances,
-    };
+    return validateMapboxResponse(data, locations.length);
   }

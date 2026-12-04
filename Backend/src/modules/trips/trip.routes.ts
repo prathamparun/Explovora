@@ -16,6 +16,7 @@ import {
   updateDestinationController,
   deleteDestinationController,
 } from "../destinations/destination.controller";
+import { planTripController } from "../optimization/optimization.controller";
 
 const router = Router();
 
@@ -50,6 +51,11 @@ router.delete(
   "/:tripId/destinations/:destinationId",
   authenticate,
   deleteDestinationController,
+);
+router.post(
+  "/:tripId/plan",
+  authenticate,
+  planTripController,
 );
 
 export default router;

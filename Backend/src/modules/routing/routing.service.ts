@@ -36,9 +36,14 @@ export async function buildTripTravelMatrix(
     where: {
       tripId,
     },
-    orderBy: {
-      createdAt: "asc",
-    },
+    orderBy: [
+      {
+        createdAt: "asc",
+      },
+      {
+        id: "asc",
+      },
+    ],
     select: {
       priority: true,
       required: true,
