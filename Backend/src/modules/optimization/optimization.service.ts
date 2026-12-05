@@ -2,6 +2,7 @@ import { prisma } from "../../lib/prisma";
 import { getTripById } from "../trips/trip.service";
 import { buildTripTravelMatrix } from "../routing/routing.service";
 import { generateItineraries } from "./strategy.service";
+import { composeItineraries } from "./itinerary-composition.service";
 import type { OptimizationInput } from "./optimization.types";
 
 export class OptimizationServiceError extends Error {
@@ -107,16 +108,24 @@ export async function planTrip(
     },
   };
 
-  const result = generateItineraries(input);
+  const result = await generateItineraries(input);
+
+  const composedItineraries = await composeItineraries(
+    input,
+    result.itineraries,
+  );
 
   const savedItineraries = await prisma.$transaction(
-    result.itineraries.map((candidate) =>
+    composedItineraries.map((candidate) =>
       prisma.itinerary.create({
         data: {
           tripId,
           strategy: candidate.strategy,
           score: candidate.score,
           status: "DRAFT",
+          aiContent: JSON.parse(
+            JSON.stringify(candidate.aiContent),
+          ),
           days: {
             create: candidate.days.map((day) => ({
               date: new Date(`${day.date}T00:00:00.000Z`),
@@ -127,7 +136,10 @@ export async function planTrip(
                   destinationId: stop.destinationId,
                   sequence: index + 1,
                   arrivalTime: stop.arrivalTime,
+                  visitStartTime: stop.visitStartTime,
                   departureTime: stop.departureTime,
+                  waitingDurationMinutes:
+                    stop.waitingDurationMinutes,
                   visitDurationMinutes:
                     stop.visitDurationMinutes,
                   travelDurationFromPrevious:

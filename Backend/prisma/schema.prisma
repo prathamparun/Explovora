@@ -94,6 +94,7 @@ model Itinerary {
   strategy  String
   score     Float?
   status    String   @default("DRAFT")
+  aiContent Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -122,8 +123,10 @@ model ItineraryStop {
   destinationId              String
   sequence                   Int
   arrivalTime                String
+  visitStartTime             String?
   departureTime              String
   visitDurationMinutes       Int
+  waitingDurationMinutes     Int    @default(0)
   travelDurationFromPrevious Int?
   travelDistanceFromPrevious Float?
 

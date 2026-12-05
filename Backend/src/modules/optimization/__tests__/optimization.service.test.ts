@@ -128,7 +128,9 @@ const generatedResult = {
               destinationId: "destination-1",
               destinationName: "India Gate",
               arrivalTime: "09:00",
+              visitStartTime: "09:00",
               departureTime: "10:00",
+              waitingDurationMinutes: 0,
               visitDurationMinutes: 60,
               travelDurationFromPrevious: 0,
               travelDistanceFromPrevious: 0,
@@ -309,5 +311,32 @@ describe("planTrip", () => {
 
     expect(mockedGenerateItineraries).not.toHaveBeenCalled();
     expect(mockedTransaction).not.toHaveBeenCalled();
+  });
+
+  it("persists visit start time and waiting duration", async () => {
+    await planTrip("trip-123", "user-123");
+
+    expect(prisma.itinerary.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          days: expect.objectContaining({
+            create: expect.arrayContaining([
+              expect.objectContaining({
+                stops: expect.objectContaining({
+                  create: expect.arrayContaining([
+                    expect.objectContaining({
+                      arrivalTime: "09:00",
+                      visitStartTime: "09:00",
+                      departureTime: "10:00",
+                      waitingDurationMinutes: 0,
+                    }),
+                  ]),
+                }),
+              }),
+            ]),
+          }),
+        }),
+      }),
+    );
   });
 });

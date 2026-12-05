@@ -5,6 +5,7 @@ import authRoutes from "./modules/auth/auth.routes";
 import tripRoutes from "./modules/trips/trip.routes";
 import placesRoutes from "./modules/places/places.routes";
 import routingRoutes from "./modules/routing/routing.routes";
+import itineraryRoutes from "./modules/itineraries/itinerary.routes";
 // import optimizationRoutes from "./modules/optimization/optimization.routes";
 
 
@@ -23,6 +24,7 @@ app.use("/api/trips", tripRoutes);
 app.use("/api/places", placesRoutes);
 app.use("/api/routing", routingRoutes);
 // app.use("/api/trips", optimizationRoutes);
+app.use("/api/itineraries", itineraryRoutes);
 
 app.get("/api/health", (_req, res) => {
   res.json({

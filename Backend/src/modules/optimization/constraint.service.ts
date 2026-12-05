@@ -11,11 +11,6 @@ interface OpeningHoursPoint {
   day?: number;
   hour?: number;
   minute?: number;
-  date?: {
-    year: number;
-    month: number;
-    day: number;
-  };
 }
 
 interface OpeningHoursPeriod {
@@ -91,11 +86,8 @@ export function getTripDates(
 function isValidPoint(
   point: OpeningHoursPoint | undefined,
 ): point is OpeningHoursPoint {
-  if (!point) {
-    return false;
-  }
-
   return (
+    !!point &&
     Number.isInteger(point.day) &&
     point.day! >= 0 &&
     point.day! <= 6 &&
@@ -168,41 +160,80 @@ function getOpeningIntervals(
 }
 
 function normalizeWeeklyMinute(value: number): number {
-  return ((value % MINUTES_PER_WEEK) + MINUTES_PER_WEEK) %
-    MINUTES_PER_WEEK;
+  return (
+    ((value % MINUTES_PER_WEEK) + MINUTES_PER_WEEK) %
+    MINUTES_PER_WEEK
+  );
 }
 
-function isVisitCovered(
-  arrival: number,
-  departure: number,
-  intervals: OpeningInterval[],
-): boolean {
-  const normalizedArrival = normalizeWeeklyMinute(arrival);
-  const normalizedDeparture =
-    normalizedArrival + (departure - arrival);
+export function findVisitStartTime(
+  destination: OptimizationDestination,
+  date: Date,
+  arrivalMinutes: number,
+  visitDurationMinutes: number,
+): number | null {
+  if (
+    Number.isNaN(date.getTime()) ||
+    !Number.isFinite(arrivalMinutes) ||
+    !Number.isInteger(visitDurationMinutes) ||
+    visitDurationMinutes <= 0 ||
+    arrivalMinutes < 0
+  ) {
+    return null;
+  }
 
-  return intervals.some((interval) => {
-    const start = interval.start;
-    const end = interval.end;
+  const intervals = getOpeningIntervals(destination.openingHours);
 
+  if (!intervals) {
+    return null;
+  }
+
+  const day = date.getUTCDay();
+
+  const absoluteArrival =
+    day * MINUTES_PER_DAY + arrivalMinutes;
+
+  let earliestVisitStart: number | null = null;
+
+  for (const interval of intervals) {
     for (const offset of [
       -MINUTES_PER_WEEK,
       0,
       MINUTES_PER_WEEK,
     ]) {
-      const adjustedStart = start + offset;
-      const adjustedEnd = end + offset;
+      const intervalStart = interval.start + offset;
+      const intervalEnd = interval.end + offset;
+
+      const candidateStart = Math.max(
+        absoluteArrival,
+        intervalStart,
+      );
 
       if (
-        normalizedArrival >= adjustedStart &&
-        normalizedDeparture <= adjustedEnd
+        candidateStart >
+        absoluteArrival + MINUTES_PER_DAY
       ) {
-        return true;
+        continue;
+      }
+
+      const candidateEnd =
+        candidateStart + visitDurationMinutes;
+
+      if (
+        candidateEnd <= intervalEnd &&
+        (earliestVisitStart === null ||
+          candidateStart < earliestVisitStart)
+      ) {
+        earliestVisitStart = candidateStart;
       }
     }
+  }
 
-    return false;
-  });
+  if (earliestVisitStart === null) {
+    return null;
+  }
+
+  return earliestVisitStart - day * MINUTES_PER_DAY;
 }
 
 export function isOpenDuringVisit(
@@ -211,35 +242,14 @@ export function isOpenDuringVisit(
   arrivalMinutes: number,
   departureMinutes: number,
 ): boolean {
-  if (
-    Number.isNaN(date.getTime()) ||
-    !Number.isFinite(arrivalMinutes) ||
-    !Number.isFinite(departureMinutes) ||
-    arrivalMinutes < 0 ||
-    departureMinutes <= arrivalMinutes
-  ) {
-    return false;
-  }
-
-  const intervals = getOpeningIntervals(destination.openingHours);
-
-  if (!intervals) {
-    return false;
-  }
-
-  const day = date.getUTCDay();
-
-  const absoluteArrival =
-    day * MINUTES_PER_DAY + arrivalMinutes;
-
-  const absoluteDeparture =
-    day * MINUTES_PER_DAY + departureMinutes;
-
-  return isVisitCovered(
-    absoluteArrival,
-    absoluteDeparture,
-    intervals,
+  const visitStart = findVisitStartTime(
+    destination,
+    date,
+    arrivalMinutes,
+    departureMinutes - arrivalMinutes,
   );
+
+  return visitStart === arrivalMinutes;
 }
 
 export function isWithinDailySchedule(

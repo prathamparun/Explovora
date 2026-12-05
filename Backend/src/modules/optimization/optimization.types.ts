@@ -44,7 +44,9 @@ export interface ScheduledStop {
   destinationId: string;
   destinationName: string;
   arrivalTime: string;
+  visitStartTime: string;
   departureTime: string;
+  waitingDurationMinutes: number;
   visitDurationMinutes: number;
   travelDurationFromPrevious: number;
   travelDistanceFromPrevious: number;
