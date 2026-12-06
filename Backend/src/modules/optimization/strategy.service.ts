@@ -69,8 +69,12 @@ export async function generateItineraries(
   }
 
   if (itineraries.length === 0) {
+    const failureDetails = failures
+      .map((failure) => `${failure.strategy}: ${failure.reason}`)
+      .join(" | ");
+  
     throw new Error(
-      "No feasible itinerary strategies could be generated",
+      `No feasible itinerary strategies could be generated. ${failureDetails}`,
     );
   }
 

@@ -182,12 +182,15 @@ export function findVisitStartTime(
     return null;
   }
 
+  if (destination.openingHours === null || destination.openingHours === undefined) {
+    return arrivalMinutes;
+  }
+  
   const intervals = getOpeningIntervals(destination.openingHours);
-
+  
   if (!intervals) {
     return null;
   }
-
   const day = date.getUTCDay();
 
   const absoluteArrival =
