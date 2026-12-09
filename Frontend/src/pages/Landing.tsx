@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, NavLink } from "react-router-dom";
 import {
   Plane,
   MapPin,
@@ -11,13 +12,33 @@ import {
   Navigation,
   Menu,
   X,
+  UserRound,
+  LogOut,
 } from "lucide-react";
-import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 
 export default function Landing() {
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const desktopNavClass = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition ${
+      isActive
+        ? "bg-blue-50 text-blue-600"
+        : "text-gray-700 hover:bg-gray-100"
+    }`;
+
+  const mobileNavClass = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center gap-2 text-sm font-semibold transition ${
+      isActive
+        ? "text-blue-600"
+        : "text-gray-700 hover:text-blue-500"
+    }`;
+
+  const handleLogout = () => {
+    logout();
+    setMenuOpen(false);
+  };
 
   const features = [
     {
@@ -72,15 +93,18 @@ export default function Landing() {
       {/* Navbar */}
       <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 lg:px-8">
+          {/* Logo */}
           <Link to="/" className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500 text-white">
               <Plane size={22} />
             </div>
+
             <span className="text-2xl font-bold tracking-tight text-gray-900">
               Explovora
             </span>
           </Link>
 
+          {/* Desktop Navigation */}
           <div className="hidden items-center gap-8 md:flex">
             <a
               href="#home"
@@ -88,12 +112,14 @@ export default function Landing() {
             >
               Home
             </a>
+
             <a
               href="#features"
               className="text-sm font-medium text-gray-600 transition hover:text-blue-500"
             >
               Features
             </a>
+
             <a
               href="#how-it-works"
               className="text-sm font-medium text-gray-600 transition hover:text-blue-500"
@@ -102,19 +128,30 @@ export default function Landing() {
             </a>
           </div>
 
+          {/* Desktop Actions */}
           <div className="hidden items-center gap-3 md:flex">
             {user ? (
               <>
-                <Link
+                <NavLink
                   to="/dashboard"
-                  className="rounded-lg px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-100"
+                  className={desktopNavClass}
                 >
                   Dashboard
-                </Link>
-                <button
-                  onClick={logout}
-                  className="rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                </NavLink>
+
+                <NavLink
+                  to="/profile"
+                  className={desktopNavClass}
                 >
+                  <UserRound size={16} />
+                  <span>Profile</span>
+                </NavLink>
+
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-2 rounded-lg border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                >
+                  <LogOut size={16} />
                   Sign Out
                 </button>
               </>
@@ -126,6 +163,7 @@ export default function Landing() {
                 >
                   Sign In
                 </Link>
+
                 <Link
                   to="/register"
                   className="rounded-lg bg-blue-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-600"
@@ -136,47 +174,86 @@ export default function Landing() {
             )}
           </div>
 
+          {/* Mobile Menu Button */}
           <button
             className="text-gray-700 md:hidden"
             onClick={() => setMenuOpen(!menuOpen)}
             aria-label="Toggle navigation"
+            aria-expanded={menuOpen}
           >
             {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </nav>
 
+        {/* Mobile Navigation */}
         {menuOpen && (
           <div className="border-t border-gray-100 bg-white px-6 py-5 md:hidden">
-            <div className="flex flex-col gap-4">
-              <a href="#home" onClick={() => setMenuOpen(false)}>
+            <div className="flex flex-col gap-5">
+              <a
+                href="#home"
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium text-gray-700 hover:text-blue-500"
+              >
                 Home
               </a>
-              <a href="#features" onClick={() => setMenuOpen(false)}>
+
+              <a
+                href="#features"
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium text-gray-700 hover:text-blue-500"
+              >
                 Features
               </a>
-              <a href="#how-it-works" onClick={() => setMenuOpen(false)}>
+
+              <a
+                href="#how-it-works"
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium text-gray-700 hover:text-blue-500"
+              >
                 How It Works
               </a>
 
               {user ? (
                 <>
-                  <Link to="/dashboard">Dashboard</Link>
-                  <button
-                    onClick={() => {
-                      logout();
-                      setMenuOpen(false);
-                    }}
-                    className="text-left"
+                  <NavLink
+                    to="/dashboard"
+                    onClick={() => setMenuOpen(false)}
+                    className={mobileNavClass}
                   >
+                    Dashboard
+                  </NavLink>
+
+                  <NavLink
+                    to="/profile"
+                    onClick={() => setMenuOpen(false)}
+                    className={mobileNavClass}
+                  >
+                    <UserRound size={16} />
+                    Profile
+                  </NavLink>
+
+                  <button
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 text-left text-sm font-medium text-gray-700 hover:text-blue-500"
+                  >
+                    <LogOut size={16} />
                     Sign Out
                   </button>
                 </>
               ) : (
                 <>
-                  <Link to="/login">Sign In</Link>
+                  <Link
+                    to="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="text-sm font-medium text-gray-700 hover:text-blue-500"
+                  >
+                    Sign In
+                  </Link>
+
                   <Link
                     to="/register"
-                    className="rounded-lg bg-blue-500 px-5 py-3 text-center font-semibold text-white"
+                    onClick={() => setMenuOpen(false)}
+                    className="rounded-lg bg-blue-500 px-5 py-3 text-center text-sm font-semibold text-white"
                   >
                     Get Started
                   </Link>
@@ -239,6 +316,7 @@ export default function Landing() {
                 <CheckCircle2 size={17} className="text-green-500" />
                 Personalized itineraries
               </span>
+
               <span className="flex items-center gap-2">
                 <CheckCircle2 size={17} className="text-green-500" />
                 Optimized travel routes
@@ -246,7 +324,7 @@ export default function Landing() {
             </div>
           </div>
 
-          {/* Hero visual */}
+          {/* Hero Visual */}
           <div className="relative mx-auto w-full max-w-lg">
             <div className="absolute inset-5 rounded-[2rem] bg-blue-200/40 blur-2xl" />
 
@@ -256,6 +334,7 @@ export default function Landing() {
                   <p className="text-sm text-gray-500">
                     Your next adventure
                   </p>
+
                   <h3 className="mt-1 text-xl font-bold text-gray-900">
                     Explore your way
                   </h3>
@@ -298,6 +377,7 @@ export default function Landing() {
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-500">
                     <MapPin size={21} />
                   </div>
+
                   <div className="flex-1">
                     <p className="font-semibold text-gray-800">
                       Discover destinations
@@ -306,6 +386,7 @@ export default function Landing() {
                       Select places you want to visit
                     </p>
                   </div>
+
                   <CheckCircle2 size={19} className="text-green-500" />
                 </div>
 
@@ -313,6 +394,7 @@ export default function Landing() {
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">
                     <Route size={21} />
                   </div>
+
                   <div className="flex-1">
                     <p className="font-semibold text-gray-800">
                       Optimize your routes
@@ -321,6 +403,7 @@ export default function Landing() {
                       Travel efficiently between destinations
                     </p>
                   </div>
+
                   <CheckCircle2 size={19} className="text-green-500" />
                 </div>
 
@@ -328,6 +411,7 @@ export default function Landing() {
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
                     <Clock size={21} />
                   </div>
+
                   <div className="flex-1">
                     <p className="font-semibold text-gray-800">
                       Make time count
@@ -336,6 +420,7 @@ export default function Landing() {
                       Fit your journey into your schedule
                     </p>
                   </div>
+
                   <CheckCircle2 size={19} className="text-green-500" />
                 </div>
               </div>
@@ -345,6 +430,7 @@ export default function Landing() {
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-green-50 text-green-600">
                 <Navigation size={20} />
               </div>
+
               <div>
                 <p className="text-xs text-gray-500">Smart routes</p>
                 <p className="text-sm font-bold text-gray-800">
@@ -357,6 +443,7 @@ export default function Landing() {
               <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-50 text-purple-600">
                 <Sparkles size={20} />
               </div>
+
               <div>
                 <p className="text-xs text-gray-500">AI-powered</p>
                 <p className="text-sm font-bold text-gray-800">
@@ -409,7 +496,7 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* How it works */}
+      {/* How It Works */}
       <section
         id="how-it-works"
         className="bg-gray-50 px-6 py-24 lg:px-8"
@@ -480,6 +567,7 @@ export default function Landing() {
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500 text-white">
               <Plane size={17} />
             </div>
+
             <span className="text-lg font-bold text-gray-900">
               Explovora
             </span>

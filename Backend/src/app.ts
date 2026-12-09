@@ -26,6 +26,7 @@ app.use("/api/routing", routingRoutes);
 // app.use("/api/trips", optimizationRoutes);
 app.use("/api/itineraries", itineraryRoutes);
 
+
 app.get("/api/health", (_req, res) => {
   res.json({
     success: true,

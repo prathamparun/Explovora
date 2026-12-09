@@ -59,6 +59,27 @@ export const resetPasswordSchema = z.object({
     .max(72, "Password must not exceed 72 characters"),
 });
 
+export const updateProfileSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Name must contain at least 2 characters")
+    .max(100, "Name must not exceed 100 characters"),
+
+  phoneNumber: z
+    .string()
+    .trim()
+    .regex(/^\+?[1-9]\d{7,14}$/, "Please provide a valid phone number"),
+
+  age: z
+    .number()
+    .int()
+    .min(1, "Age must be at least 1")
+    .max(120, "Please provide a valid age"),
+});
+
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 

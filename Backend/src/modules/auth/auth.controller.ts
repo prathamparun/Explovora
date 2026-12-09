@@ -9,6 +9,7 @@ import {
   requestPasswordReset,
   verifyPasswordResetOtp,
   resetPassword,
+  updateUserProfile,
   AuthError,
 } from "./auth.service";
 
@@ -18,6 +19,7 @@ import {
   forgotPasswordSchema,
   verifyOtpSchema,
   resetPasswordSchema,
+  updateProfileSchema,
 } from "./auth.validation";
 
 function handleError(
@@ -159,7 +161,10 @@ export async function getCurrentUser(
       where: { id: req.userId },
       select: {
         id: true,
+        name: true,
         email: true,
+        phoneNumber: true,
+        age: true,
         createdAt: true,
       },
     });
@@ -178,5 +183,33 @@ export async function getCurrentUser(
     });
   } catch (error) {
     next(error);
+  }
+}
+
+export async function updateProfile(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.userId) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+      return;
+    }
+
+    const input = updateProfileSchema.parse(req.body);
+
+    const user = await updateUserProfile(req.userId, input);
+
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      data: { user },
+    });
+  } catch (error) {
+    handleError(error, res, next);
   }
 }

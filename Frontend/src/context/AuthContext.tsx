@@ -13,6 +13,7 @@ import {
     login: (email: string, password: string) => Promise<void>;
     register: (email: string, password: string) => Promise<void>;
     logout: () => void;
+    updateUser: (user: User) => void;
   }
   
   const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -72,10 +73,20 @@ import {
       localStorage.removeItem("token");
       setUser(null);
     }
+    function updateUser(updatedUser: User) {
+      setUser(updatedUser);
+    }
   
     return (
       <AuthContext.Provider
-        value={{ user, loading, login, register, logout }}
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        logout,
+        updateUser,
+      }}
       >
         {children}
       </AuthContext.Provider>

@@ -10,6 +10,7 @@ import {
 import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "../../lib/prisma";
 import { sendOtpEmail } from "../../integrations/email/email.service";
+import type { UpdateProfileInput } from "./auth.validation";
 import type {
   LoginInput,
   RegisterInput,
@@ -312,4 +313,28 @@ export async function resetPassword(
   });
 
   return { message: "Password reset successfully" };
+}
+
+export async function updateUserProfile(
+  userId: string,
+  input: UpdateProfileInput,
+) {
+  const user = await prisma.user.update({
+    where: { id: userId },
+    data: {
+      name: input.name,
+      phoneNumber: input.phoneNumber,
+      age: input.age,
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phoneNumber: true,
+      age: true,
+      createdAt: true,
+    },
+  });
+
+  return user;
 }

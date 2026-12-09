@@ -2,7 +2,10 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5001
 
 export interface User {
   id: string;
+  name: string | null;
   email: string;
+  phoneNumber: string | null;
+  age: number | null;
   createdAt: string;
 }
 
@@ -30,6 +33,19 @@ export interface ResetPasswordResponse {
   success: boolean;
   message: string;
 }
+export interface UpdateProfileInput {
+  name: string;
+  phoneNumber: string;
+  age: number;
+}
+
+export interface UpdateProfileResponse {
+  success: boolean;
+  message: string;
+  data: {
+    user: User;
+  };
+}
 
 export async function requestPasswordReset(email: string) {
   return apiRequest<ForgotPasswordResponse>("/auth/forgot-password", {
@@ -56,6 +72,18 @@ export async function resetUserPassword(
     method: "POST",
     body: JSON.stringify({ resetToken, newPassword }),
   });
+}
+export async function updateProfile(
+  input: UpdateProfileInput,
+) {
+  return apiRequest<UpdateProfileResponse>(
+    "/auth/profile",
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+    true,
+  );
 }
 
 export async function apiRequest<T>(

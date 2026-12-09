@@ -4,8 +4,9 @@ import {
   Menu,
   X,
   LogOut,
+  UserRound,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 export default function AppLayout({
@@ -22,6 +23,22 @@ export default function AppLayout({
     setMenuOpen(false);
     navigate("/login", { replace: true });
   }
+
+  // Desktop navigation styling
+  const desktopNavClass = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition ${
+      isActive
+        ? "bg-blue-50 text-blue-600"
+        : "text-gray-700 hover:bg-gray-100"
+    }`;
+
+  // Mobile navigation styling
+  const mobileNavClass = ({ isActive }: { isActive: boolean }) =>
+    `flex items-center gap-2 text-sm font-semibold transition ${
+      isActive
+        ? "text-blue-600"
+        : "text-gray-700 hover:text-blue-500"
+    }`;
 
   return (
     <div className="min-h-screen bg-white text-gray-900">
@@ -67,12 +84,20 @@ export default function AppLayout({
           <div className="hidden items-center gap-3 md:flex">
             {user && (
               <>
-                <Link
+                <NavLink
                   to="/dashboard"
-                  className="rounded-lg bg-blue-50 px-5 py-2.5 text-sm font-semibold text-blue-600 transition hover:bg-blue-100"
+                  className={desktopNavClass}
                 >
                   Dashboard
-                </Link>
+                </NavLink>
+
+                <NavLink
+                  to="/profile"
+                  className={desktopNavClass}
+                >
+                  <UserRound size={16} />
+                  <span>Profile</span>
+                </NavLink>
 
                 <button
                   onClick={handleLogout}
@@ -124,21 +149,34 @@ export default function AppLayout({
                 How It Works
               </Link>
 
-              <Link
-                to="/dashboard"
-                onClick={() => setMenuOpen(false)}
-                className="text-sm font-semibold text-blue-600"
-              >
-                Dashboard
-              </Link>
+              {user && (
+                <>
+                  <NavLink
+                    to="/dashboard"
+                    onClick={() => setMenuOpen(false)}
+                    className={mobileNavClass}
+                  >
+                    Dashboard
+                  </NavLink>
 
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-2 text-left text-sm font-medium text-gray-700 hover:text-blue-500"
-              >
-                <LogOut size={16} />
-                Sign Out
-              </button>
+                  <NavLink
+                    to="/profile"
+                    onClick={() => setMenuOpen(false)}
+                    className={mobileNavClass}
+                  >
+                    <UserRound size={16} />
+                    Profile
+                  </NavLink>
+
+                  <button
+                    onClick={handleLogout}
+                    className="flex items-center gap-2 text-left text-sm font-medium text-gray-700 hover:text-blue-500"
+                  >
+                    <LogOut size={16} />
+                    Sign Out
+                  </button>
+                </>
+              )}
             </div>
           </div>
         )}

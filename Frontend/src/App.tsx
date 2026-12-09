@@ -13,6 +13,7 @@ import Dashboard from "./pages/Dashboard";
 import CreateTrip from "./pages/CreateTrip";
 import TripDetails from "./pages/TripDetails";
 import ItineraryComparison from "./pages/ItineraryComparison";
+import Profile from "./pages/Profile";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -40,6 +41,7 @@ export default function App() {
         path="/register"
         element={user ? <Navigate to="/dashboard" replace /> : <Register />}
       />
+      <Route path="/profile" element={<Profile />} />
 
       <Route
         path="/forgot-password"
