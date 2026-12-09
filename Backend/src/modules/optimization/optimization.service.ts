@@ -116,60 +116,70 @@ export async function planTrip(
   );
 
   const savedItineraries = await prisma.$transaction(
-    composedItineraries.map((candidate) =>
-      prisma.itinerary.create({
-        data: {
+    async (tx) => {
+      await tx.itinerary.deleteMany({
+        where: {
           tripId,
-          strategy: candidate.strategy,
-          score: candidate.score,
-          status: "DRAFT",
-          aiContent: JSON.parse(
-            JSON.stringify(candidate.aiContent),
-          ),
-          days: {
-            create: candidate.days.map((day) => ({
-              date: new Date(`${day.date}T00:00:00.000Z`),
-              startTime: trip.startTime,
-              endTime: trip.endTime,
-              stops: {
-                create: day.stops.map((stop, index) => ({
-                  destinationId: stop.destinationId,
-                  sequence: index + 1,
-                  arrivalTime: stop.arrivalTime,
-                  visitStartTime: stop.visitStartTime,
-                  departureTime: stop.departureTime,
-                  waitingDurationMinutes:
-                    stop.waitingDurationMinutes,
-                  visitDurationMinutes:
-                    stop.visitDurationMinutes,
-                  travelDurationFromPrevious:
-                    stop.travelDurationFromPrevious,
-                  travelDistanceFromPrevious:
-                    stop.travelDistanceFromPrevious,
+        },
+      });
+  
+      return Promise.all(
+        composedItineraries.map((candidate) =>
+          tx.itinerary.create({
+            data: {
+              tripId,
+              strategy: candidate.strategy,
+              score: candidate.score,
+              status: "DRAFT",
+              aiContent: JSON.parse(
+                JSON.stringify(candidate.aiContent),
+              ),
+              days: {
+                create: candidate.days.map((day) => ({
+                  date: new Date(`${day.date}T00:00:00.000Z`),
+                  startTime: trip.startTime,
+                  endTime: trip.endTime,
+                  stops: {
+                    create: day.stops.map((stop, index) => ({
+                      destinationId: stop.destinationId,
+                      sequence: index + 1,
+                      arrivalTime: stop.arrivalTime,
+                      visitStartTime: stop.visitStartTime,
+                      departureTime: stop.departureTime,
+                      waitingDurationMinutes:
+                        stop.waitingDurationMinutes,
+                      visitDurationMinutes:
+                        stop.visitDurationMinutes,
+                      travelDurationFromPrevious:
+                        stop.travelDurationFromPrevious,
+                      travelDistanceFromPrevious:
+                        stop.travelDistanceFromPrevious,
+                    })),
+                  },
                 })),
               },
-            })),
-          },
-        },
-        include: {
-          days: {
-            orderBy: {
-              date: "asc",
             },
             include: {
-              stops: {
+              days: {
                 orderBy: {
-                  sequence: "asc",
+                  date: "asc",
                 },
                 include: {
-                  destination: true,
+                  stops: {
+                    orderBy: {
+                      sequence: "asc",
+                    },
+                    include: {
+                      destination: true,
+                    },
+                  },
                 },
               },
             },
-          },
-        },
-      }),
-    ),
+          }),
+        ),
+      );
+    },
   );
 
   return {

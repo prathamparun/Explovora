@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -22,18 +22,28 @@ interface LocationState {
   }[];
 }
 
+interface TripItinerariesResponse {
+  success: boolean;
+  data: {
+    itineraries: Itinerary[];
+  };
+}
+
 const strategyDetails = {
   BALANCED: {
     title: "Balanced",
-    description: "A balance between sightseeing, travel time and relaxation.",
+    description:
+      "A balance between sightseeing, travel time and relaxation.",
   },
   RELAXED: {
     title: "Relaxed",
-    description: "Fewer destinations with a more comfortable schedule.",
+    description:
+      "Fewer destinations with a more comfortable schedule.",
   },
   MAXIMUM_COVERAGE: {
     title: "Maximum Coverage",
-    description: "Prioritizes visiting as many destinations as possible.",
+    description:
+      "Prioritizes visiting as many destinations as possible.",
   },
 };
 
@@ -74,18 +84,72 @@ export default function ItineraryComparison() {
   const navigate = useNavigate();
 
   const state = location.state as LocationState | null;
-  const itineraries = state?.itineraries ?? [];
-  const failures = state?.failures ?? [];
 
-  const [selectedId, setSelectedId] = useState<string | null>(
-    itineraries.find((item) => item.status === "SELECTED")?.id ?? null,
+  const [itineraries, setItineraries] = useState<Itinerary[]>(
+    state?.itineraries ?? [],
   );
-  const [selecting, setSelecting] = useState(false);
+
+  const [failures] = useState(state?.failures ?? []);
+
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectingId, setSelectingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  useEffect(() => {
+    if (!tripId) {
+      setError("Invalid trip ID.");
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadItineraries() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await apiRequest<TripItinerariesResponse>(
+          `/trips/${tripId}/itineraries`,
+          {},
+          true,
+        );
+
+        if (cancelled) return;
+
+        setItineraries(response.data.itineraries);
+
+        const selected = response.data.itineraries.find(
+          (item) => item.status === "SELECTED",
+        );
+
+        setSelectedId(selected?.id ?? null);
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load itineraries.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadItineraries();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tripId]);
+
   async function handleSelectItinerary(itineraryId: string) {
-    setSelecting(true);
+    setSelectingId(itineraryId);
     setError("");
     setSuccess("");
 
@@ -97,6 +161,15 @@ export default function ItineraryComparison() {
       );
 
       setSelectedId(itineraryId);
+
+      setItineraries((current) =>
+        current.map((item) => ({
+          ...item,
+          status:
+            item.id === itineraryId ? "SELECTED" : "DRAFT",
+        })),
+      );
+
       setSuccess("Your itinerary has been selected successfully.");
     } catch (err) {
       setError(
@@ -105,11 +178,51 @@ export default function ItineraryComparison() {
           : "Unable to select this itinerary.",
       );
     } finally {
-      setSelecting(false);
+      setSelectingId(null);
     }
   }
 
-  if (!itineraries.length) {
+  if (loading) {
+    return (
+      <AppLayout>
+        <div className="flex min-h-[70vh] items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-200 border-t-blue-500" />
+        </div>
+      </AppLayout>
+    );
+  }
+
+  if (error && itineraries.length === 0) {
+    return (
+      <AppLayout>
+        <main className="mx-auto max-w-7xl px-6 py-16">
+          <div className="rounded-2xl border border-gray-200 p-10 text-center">
+            <AlertCircle
+              size={36}
+              className="mx-auto text-red-500"
+            />
+
+            <h1 className="mt-4 text-xl font-bold text-gray-900">
+              Unable to load itineraries
+            </h1>
+
+            <p className="mt-2 text-sm text-gray-500">
+              {error}
+            </p>
+
+            <button
+              onClick={() => navigate(`/trips/${tripId}`)}
+              className="mt-6 rounded-lg bg-blue-500 px-5 py-3 font-semibold text-white hover:bg-blue-600"
+            >
+              Return to trip
+            </button>
+          </div>
+        </main>
+      </AppLayout>
+    );
+  }
+
+  if (itineraries.length === 0) {
     return (
       <AppLayout>
         <main className="mx-auto max-w-7xl px-6 py-16">
@@ -120,12 +233,11 @@ export default function ItineraryComparison() {
             />
 
             <h1 className="mt-4 text-xl font-bold text-gray-900">
-              No itinerary data available
+              No itineraries available
             </h1>
 
             <p className="mt-2 text-sm text-gray-500">
               Generate itineraries from your trip workspace to view them here.
-              If you refreshed this page, the navigation data may no longer be available.
             </p>
 
             <button
@@ -161,8 +273,8 @@ export default function ItineraryComparison() {
           </h1>
 
           <p className="mt-3 text-gray-500">
-            Explore three different approaches to your journey and select the
-            one that suits you best.
+            Explore different approaches to your journey and select
+            the one that suits you best.
           </p>
         </div>
 
@@ -216,7 +328,7 @@ export default function ItineraryComparison() {
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
-                    {details?.title ?? itinerary.strategy}
+                    {details.title}
                   </span>
 
                   {isSelected && (
@@ -228,11 +340,11 @@ export default function ItineraryComparison() {
                 </div>
 
                 <h2 className="mt-5 text-xl font-bold text-gray-900">
-                  {details?.title ?? itinerary.strategy}
+                  {details.title}
                 </h2>
 
                 <p className="mt-2 min-h-12 text-sm text-gray-500">
-                  {details?.description}
+                  {details.description}
                 </p>
 
                 <div className="mt-6 grid grid-cols-2 gap-3">
@@ -271,7 +383,7 @@ export default function ItineraryComparison() {
                 )}
 
                 <button
-                  disabled={selecting || isSelected}
+                  disabled={selectingId !== null || isSelected}
                   onClick={() => handleSelectItinerary(itinerary.id)}
                   className={`mt-6 w-full rounded-lg px-4 py-3 text-sm font-semibold transition ${
                     isSelected
@@ -281,7 +393,7 @@ export default function ItineraryComparison() {
                 >
                   {isSelected
                     ? "Selected itinerary"
-                    : selecting
+                    : selectingId === itinerary.id
                       ? "Selecting..."
                       : "Select this itinerary"}
                 </button>
@@ -311,8 +423,7 @@ export default function ItineraryComparison() {
 
                   <div>
                     <h3 className="text-xl font-bold text-gray-900">
-                      {strategyDetails[itinerary.strategy]?.title ??
-                        itinerary.strategy}
+                      {strategyDetails[itinerary.strategy].title}
                     </h3>
 
                     <p className="text-sm text-gray-500">
@@ -366,18 +477,13 @@ export default function ItineraryComparison() {
 
                         <div className="divide-y divide-gray-100">
                           {day.stops.map((stop) => {
-                            const aiStop =
-                              aiDay?.stops?.find(
-                                (item) =>
-                                  item.destinationId ===
-                                  stop.destinationId,
-                              );
+                            const aiStop = aiDay?.stops?.find(
+                              (item) =>
+                                item.destinationId === stop.destinationId,
+                            );
 
                             return (
-                              <div
-                                key={stop.id}
-                                className="p-5"
-                              >
+                              <div key={stop.id} className="p-5">
                                 <div className="flex items-start gap-4">
                                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-blue-600">
                                     {stop.sequence}
@@ -422,9 +528,7 @@ export default function ItineraryComparison() {
                                           Visit duration
                                         </p>
                                         <p className="mt-1 text-sm font-semibold text-gray-800">
-                                          {formatDuration(
-                                            stop.visitDurationMinutes,
-                                          )}
+                                          {formatDuration(stop.visitDurationMinutes)}
                                         </p>
                                       </div>
 
@@ -441,9 +545,7 @@ export default function ItineraryComparison() {
                                     {stop.waitingDurationMinutes > 0 && (
                                       <p className="mt-3 text-xs text-amber-600">
                                         Waiting time:{" "}
-                                        {formatDuration(
-                                          stop.waitingDurationMinutes,
-                                        )}
+                                        {formatDuration(stop.waitingDurationMinutes)}
                                       </p>
                                     )}
 
@@ -452,17 +554,13 @@ export default function ItineraryComparison() {
                                         <span className="flex items-center gap-1">
                                           <Clock size={14} />
                                           Travel:{" "}
-                                          {formatDuration(
-                                            stop.travelDurationFromPrevious,
-                                          )}
+                                          {formatDuration(stop.travelDurationFromPrevious)}
                                         </span>
 
                                         <span className="flex items-center gap-1">
                                           <Route size={14} />
                                           Distance:{" "}
-                                          {formatDistance(
-                                            stop.travelDistanceFromPrevious,
-                                          )}
+                                          {formatDistance(stop.travelDistanceFromPrevious)}
                                         </span>
                                       </div>
                                     )}

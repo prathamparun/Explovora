@@ -174,7 +174,7 @@ export default function TripDetails() {
   
       if (result.itineraries.length === 0) {
         setGenerationError(
-          result.failures.map((failure) => failure.message).join(". ") ||
+            result.failures.map((failure) => failure.reason).join(". ") ||
             "No feasible itineraries could be generated.",
         );
         return;

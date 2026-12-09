@@ -98,3 +98,49 @@ export async function selectItinerary(
     });
   });
 }
+export async function getTripItineraries(
+  tripId: string,
+  userId: string,
+) {
+  const trip = await prisma.trip.findFirst({
+    where: {
+      id: tripId,
+      userId,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  if (!trip) {
+    throw new Error("Trip not found");
+  }
+
+  const itineraries = await prisma.itinerary.findMany({
+    where: {
+      tripId,
+    },
+    include: {
+      days: {
+        orderBy: {
+          date: "asc",
+        },
+        include: {
+          stops: {
+            orderBy: {
+              sequence: "asc",
+            },
+            include: {
+              destination: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  return itineraries;
+}

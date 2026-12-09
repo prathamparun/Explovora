@@ -1,6 +1,9 @@
 import { Router } from "express";
 
 import { authenticate } from "../../middleware/authenticate";
+import {
+  getTripItinerariesController,
+} from "../itineraries/itinerary.controller";
 
 import {
   createTripController,
@@ -56,6 +59,11 @@ router.post(
   "/:tripId/plan",
   authenticate,
   planTripController,
+);
+router.get(
+  "/:tripId/itineraries",
+  authenticate,
+  getTripItinerariesController,
 );
 
 export default router;

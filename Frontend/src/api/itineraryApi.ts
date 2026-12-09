@@ -19,3 +19,17 @@ export async function planTrip(
 
   return response.data;
 }
+export async function fetchTripItineraries(
+    tripId: string,
+  ): Promise<PlanTripResponse> {
+    const response = await apiRequest<{
+      success: boolean;
+      data: PlanTripResponse;
+    }>(
+      `/trips/${tripId}/itineraries`,
+      {},
+      true,
+    );
+  
+    return response.data;
+  }
