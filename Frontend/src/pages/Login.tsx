@@ -1,11 +1,15 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Plane } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const passwordResetSuccess =
+    location.state?.passwordResetSuccess === true;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,7 +23,7 @@ export default function Login() {
 
     try {
       await login(email, password);
-      navigate("/dashboard", { replace: true });
+      navigate("/", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {
@@ -53,6 +57,13 @@ export default function Login() {
             Sign in to continue planning your journeys.
           </p>
 
+          {passwordResetSuccess && (
+            <p className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+              Password reset successfully. Please sign in with your new
+              password.
+            </p>
+          )}
+
           <form onSubmit={handleSubmit} className="mt-7 space-y-5">
             <div>
               <label className="mb-2 block text-sm font-medium text-gray-800">
@@ -82,6 +93,15 @@ export default function Login() {
                 placeholder="Enter your password"
                 className="w-full rounded-lg border border-gray-300 px-4 py-3 text-gray-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
               />
+            </div>
+
+            <div className="flex justify-end">
+              <Link
+                to="/forgot-password"
+                className="text-sm font-medium text-blue-500 hover:text-blue-600"
+              >
+                Forgot password?
+              </Link>
             </div>
 
             {error && (

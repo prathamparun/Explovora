@@ -1,8 +1,14 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
+
+import Landing from "./pages/Landing";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import ForgotPassword from "./pages/ForgotPassword";
+import VerifyOtp from "./pages/VerifyOtp";
+import ResetPassword from "./pages/ResetPassword";
+
 import Dashboard from "./pages/Dashboard";
 import CreateTrip from "./pages/CreateTrip";
 import TripDetails from "./pages/TripDetails";
@@ -21,14 +27,13 @@ export default function App() {
 
   return (
     <Routes>
-      <Route
-        path="/"
-        element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
-      />
+      {/* Public landing page */}
+      <Route path="/" element={<Landing />} />
 
+      {/* Authentication */}
       <Route
         path="/login"
-        element={user ? <Navigate to="/dashboard" replace /> : <Login />}
+        element={user ? <Navigate to="/" replace /> : <Login />}
       />
 
       <Route
@@ -36,14 +41,38 @@ export default function App() {
         element={user ? <Navigate to="/dashboard" replace /> : <Register />}
       />
 
+      <Route
+        path="/forgot-password"
+        element={
+          user ? <Navigate to="/dashboard" replace /> : <ForgotPassword />
+        }
+      />
+
+      <Route
+        path="/verify-otp"
+        element={user ? <Navigate to="/dashboard" replace /> : <VerifyOtp />}
+      />
+
+      <Route
+        path="/reset-password"
+        element={
+          user ? <Navigate to="/dashboard" replace /> : <ResetPassword />
+        }
+      />
+
+      {/* Protected application */}
       <Route element={<ProtectedRoute />}>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/trips/new" element={<CreateTrip />} />
         <Route path="/trips/:tripId" element={<TripDetails />} />
+        <Route
+          path="/trips/:tripId/itineraries"
+          element={<ItineraryComparison />}
+        />
       </Route>
 
+      {/* Unknown routes */}
       <Route path="*" element={<Navigate to="/" replace />} />
-      <Route path="/trips/:tripId/itineraries" element={<ItineraryComparison />}/>
     </Routes>
   );
 }
