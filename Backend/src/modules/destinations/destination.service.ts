@@ -11,6 +11,8 @@ import type {
   UpdateDestinationInput,
 } from "./destination.validation";
 
+import { invalidateTripItineraries } from "../itineraries/itinerary-invalidation.service";
+
 export class DestinationServiceError extends Error {
   constructor(
     message: string,
@@ -32,7 +34,6 @@ function isPrismaUniqueConstraintError(
   );
 }
 
-// Verify trip ownership.
 async function verifyTripOwnership(
   tripId: string,
   userId: string,
@@ -48,14 +49,10 @@ async function verifyTripOwnership(
   });
 
   if (!trip) {
-    throw new DestinationServiceError(
-      "Trip not found",
-      404,
-    );
+    throw new DestinationServiceError("Trip not found", 404);
   }
 }
 
-// Convert Google opening hours into Prisma JSON.
 function toPrismaJson(
   value: unknown,
 ): Prisma.InputJsonValue | undefined {
@@ -68,8 +65,6 @@ function toPrismaJson(
   ) as Prisma.InputJsonValue;
 }
 
-
-
 export async function addDestination(
   tripId: string,
   userId: string,
@@ -77,7 +72,6 @@ export async function addDestination(
 ) {
   await verifyTripOwnership(tripId, userId);
 
-  // Retrieve authoritative details from Google.
   let place;
 
   try {
@@ -93,19 +87,15 @@ export async function addDestination(
     throw error;
   }
 
-  const openingHoursJson = toPrismaJson(
-    place.openingHours,
-  );
+  const openingHoursJson = toPrismaJson(place.openingHours);
 
   try {
-    return await prisma.$transaction(async (transaction) => {
-      // Create or update canonical destination.
+    const destination = await prisma.$transaction(async (transaction) => {
       const savedDestination =
         await transaction.destination.upsert({
           where: {
             googlePlaceId: place.placeId,
           },
-
           create: {
             googlePlaceId: place.placeId,
             name: place.name,
@@ -114,7 +104,6 @@ export async function addDestination(
             longitude: place.longitude,
             openingHours: openingHoursJson,
           },
-
           update: {
             name: place.name,
             address: place.address,
@@ -124,7 +113,6 @@ export async function addDestination(
           },
         });
 
-      // Create trip-specific association.
       const association =
         await transaction.tripDestination.create({
           data: {
@@ -151,6 +139,10 @@ export async function addDestination(
         addedAt: association.createdAt,
       };
     });
+
+    await invalidateTripItineraries(tripId);
+
+    return destination;
   } catch (error) {
     if (isPrismaUniqueConstraintError(error)) {
       throw new DestinationServiceError(
@@ -169,36 +161,32 @@ export async function getTripDestinations(
 ) {
   await verifyTripOwnership(tripId, userId);
 
-  const destinations =
-    await prisma.tripDestination.findMany({
-      where: {
-        tripId,
-      },
-
-      orderBy: {
-        createdAt: "asc",
-      },
-
-      select: {
-        id: true,
-        priority: true,
-        required: true,
-        notes: true,
-        createdAt: true,
-
-        destination: {
-          select: {
-            id: true,
-            googlePlaceId: true,
-            name: true,
-            address: true,
-            latitude: true,
-            longitude: true,
-            openingHours: true,
-          },
+  const destinations = await prisma.tripDestination.findMany({
+    where: {
+      tripId,
+    },
+    orderBy: {
+      createdAt: "asc",
+    },
+    select: {
+      id: true,
+      priority: true,
+      required: true,
+      notes: true,
+      createdAt: true,
+      destination: {
+        select: {
+          id: true,
+          googlePlaceId: true,
+          name: true,
+          address: true,
+          latitude: true,
+          longitude: true,
+          openingHours: true,
         },
       },
-    });
+    },
+  });
 
   return destinations.map((item) => ({
     id: item.destination.id,
@@ -208,7 +196,6 @@ export async function getTripDestinations(
     latitude: item.destination.latitude,
     longitude: item.destination.longitude,
     openingHours: item.destination.openingHours,
-
     tripDestinationId: item.id,
     priority: item.priority,
     required: item.required,
@@ -216,7 +203,6 @@ export async function getTripDestinations(
     addedAt: item.createdAt,
   }));
 }
-
 
 export async function updateDestination(
   tripId: string,
@@ -236,6 +222,8 @@ export async function updateDestination(
       },
       select: {
         id: true,
+        priority: true,
+        required: true,
       },
     });
 
@@ -246,33 +234,34 @@ export async function updateDestination(
     );
   }
 
+  const planningChanged =
+    (input.priority !== undefined &&
+      input.priority !== existingAssociation.priority) ||
+    (input.required !== undefined &&
+      input.required !== existingAssociation.required);
+
   const updatedAssociation =
     await prisma.tripDestination.update({
       where: {
         id: existingAssociation.id,
       },
-
       data: {
         ...(input.priority !== undefined && {
           priority: input.priority,
         }),
-
         ...(input.required !== undefined && {
           required: input.required,
         }),
-
         ...(input.notes !== undefined && {
           notes: input.notes,
         }),
       },
-
       select: {
         id: true,
         priority: true,
         required: true,
         notes: true,
         createdAt: true,
-
         destination: {
           select: {
             id: true,
@@ -287,17 +276,18 @@ export async function updateDestination(
       },
     });
 
+  if (planningChanged) {
+    await invalidateTripItineraries(tripId);
+  }
+
   return {
     id: updatedAssociation.destination.id,
-    googlePlaceId:
-      updatedAssociation.destination.googlePlaceId,
+    googlePlaceId: updatedAssociation.destination.googlePlaceId,
     name: updatedAssociation.destination.name,
     address: updatedAssociation.destination.address,
     latitude: updatedAssociation.destination.latitude,
     longitude: updatedAssociation.destination.longitude,
-    openingHours:
-      updatedAssociation.destination.openingHours,
-
+    openingHours: updatedAssociation.destination.openingHours,
     tripDestinationId: updatedAssociation.id,
     priority: updatedAssociation.priority,
     required: updatedAssociation.required,
@@ -305,8 +295,6 @@ export async function updateDestination(
     addedAt: updatedAssociation.createdAt,
   };
 }
-
-
 
 export async function deleteDestination(
   tripId: string,
@@ -328,6 +316,8 @@ export async function deleteDestination(
       404,
     );
   }
+
+  await invalidateTripItineraries(tripId);
 
   return true;
 }

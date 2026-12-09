@@ -25,6 +25,43 @@ export async function planTrip(
     throw new OptimizationServiceError("Trip not found", 404);
   }
 
+  const existingItineraries = await prisma.itinerary.findMany({
+    where: {
+      tripId,
+      status: {
+        not: "OUTDATED",
+      },
+    },
+    include: {
+      days: {
+        orderBy: {
+          date: "asc",
+        },
+        include: {
+          stops: {
+            orderBy: {
+              sequence: "asc",
+            },
+            include: {
+              destination: true,
+            },
+          },
+        },
+      },
+    },
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  if (existingItineraries.length > 0) {
+    return {
+      tripId,
+      itineraries: existingItineraries,
+      failures: [],
+    };
+  }
+
   const travelMatrix = await buildTripTravelMatrix(
     tripId,
     userId,
@@ -117,12 +154,6 @@ export async function planTrip(
 
   const savedItineraries = await prisma.$transaction(
     async (tx) => {
-      await tx.itinerary.deleteMany({
-        where: {
-          tripId,
-        },
-      });
-  
       return Promise.all(
         composedItineraries.map((candidate) =>
           tx.itinerary.create({

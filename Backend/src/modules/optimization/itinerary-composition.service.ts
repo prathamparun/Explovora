@@ -31,19 +31,24 @@ function createFallback(
   candidate: CandidateItinerary,
 ): ItineraryComposition {
   return {
-    summary: `${candidate.strategy.replaceAll("_", " ")} itinerary covering ${candidate.visitedDestinationIds.length} destinations.`,
+    summary: `This ${candidate.strategy.replaceAll("_", " ").toLowerCase()} itinerary includes ${candidate.visitedDestinationIds.length} destinations across ${candidate.days.length} days. The schedule follows the validated route and available time constraints.`,
     highlights: [
-      `${candidate.visitedDestinationIds.length} destinations scheduled`,
+      `${candidate.visitedDestinationIds.length} destinations are included in the itinerary.`,
+      `${candidate.days.length} days of planned exploration.`,
+      "The destination order follows the calculated route.",
     ],
     tradeoffs: [
-      `${candidate.unvisitedDestinationIds.length} destinations not included`,
+      candidate.unvisitedDestinationIds.length > 0
+        ? `${candidate.unvisitedDestinationIds.length} selected destinations could not be included in this itinerary.`
+        : "All selected destinations are included.",
+      "Actual conditions such as traffic and unexpected delays may affect the schedule.",
     ],
     days: candidate.days.map((day) => ({
       date: day.date,
-      description: `Explore ${day.stops.length} destinations on this day.`,
+      description: `Explore ${day.stops.length} destinations according to the planned schedule for this day.`,
       stops: day.stops.map((stop) => ({
         destinationId: stop.destinationId,
-        description: `Visit ${stop.destinationName}.`,
+        description: `Visit ${stop.destinationName} as part of the day's planned route.`,
       })),
     })),
   };
@@ -115,7 +120,9 @@ function validateComposition(
         stop.destinationId !== expectedStop.destinationId ||
         typeof stop.description !== "string"
       ) {
-        throw new Error("LLM changed destination ordering or identity");
+        throw new Error(
+          "LLM changed destination ordering or identity",
+        );
       }
 
       return {
@@ -152,25 +159,68 @@ export async function composeItinerary(
   );
 
   const prompt = `
-You are composing the presentation of an already validated travel itinerary.
+You are an experienced travel itinerary editor.
 
-You must follow these rules:
-1. Do not add, remove, or reorder days.
-2. Do not add, remove, or reorder destinations.
+Your task is to explain an already validated travel itinerary in useful, detailed and natural language.
+
+You are NOT responsible for planning or modifying the itinerary.
+
+STRICT RULES:
+1. Do not add, remove or reorder days.
+2. Do not add, remove or reorder destinations.
 3. Do not change destination IDs.
-4. Do not invent travel times, opening hours, distances, or schedules.
-5. Only generate descriptive text.
-6. Return valid JSON only. No markdown.
+4. Do not change dates or schedules.
+5. Do not invent travel times, distances, opening hours, coordinates or routes.
+6. Do not invent destination facilities, attractions, historical facts or services.
+7. Do not claim that a destination offers something unless that information is provided.
+8. Only generate descriptive text based on the supplied information.
+9. Return valid JSON only. Do not include markdown or explanations outside JSON.
 
-Strategy: ${candidate.strategy}
+STRATEGY:
+${candidate.strategy}
 
-Destinations:
+TRIP INTERESTS:
+${JSON.stringify(input.trip.interests)}
+
+DESTINATIONS:
 ${JSON.stringify(destinationDetails)}
 
-Validated itinerary:
+VALIDATED ITINERARY:
 ${JSON.stringify(candidate.days)}
 
-Return exactly this JSON structure:
+CONTENT REQUIREMENTS:
+
+SUMMARY:
+Write a meaningful explanation of this itinerary.
+Explain its overall travel approach and what kind of experience it prioritizes.
+Use approximately 80-120 words.
+Avoid generic promotional language.
+
+HIGHLIGHTS:
+Provide 3-5 useful highlights.
+Explain what makes this particular itinerary useful or distinctive.
+Base every point on the actual itinerary.
+Avoid repeating the summary.
+
+TRADEOFFS:
+Provide 2-4 realistic tradeoffs.
+Explain limitations or compromises of this itinerary.
+Consider the number of destinations, schedule density and travel burden where supported by the supplied data.
+Do not invent problems.
+
+DAILY DESCRIPTIONS:
+Write a useful description for each day.
+Explain the flow of that day's planned destinations.
+Use approximately 40-70 words per day.
+Do not change the day's date or destinations.
+
+STOP DESCRIPTIONS:
+Write a concise description for each destination.
+Explain its role in the day's itinerary.
+Use approximately 20-40 words.
+Do not invent destination-specific facts.
+
+RETURN EXACTLY THIS JSON STRUCTURE:
 {
   "summary": "string",
   "highlights": ["string"],
@@ -192,8 +242,8 @@ Return exactly this JSON structure:
 
   try {
     const response = await llmService.generate(prompt, {
-      temperature: 0.3,
-      maxTokens: 2048,
+      temperature: 0.5,
+      maxTokens: 4096,
     });
 
     return validateComposition(

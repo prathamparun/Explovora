@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   CalendarDays,
@@ -9,798 +9,720 @@ import {
   Route,
   Sparkles,
   AlertCircle,
-  Trophy,
-  Navigation,
-  Timer,
-  Car,
-  RefreshCw,
-  X,
+  Star,
+  Scale,
+  Loader2,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
-
 import AppLayout from "../components/AppLayout";
 import { apiRequest } from "../api/api";
-import type { Itinerary } from "../types/itinerary";
+import type {
+  Itinerary,
+  OptimizationStrategy,
+} from "../types/itinerary";
 
-interface LocationState {
-  itineraries?: Itinerary[];
-  failures?: {
-    strategy: string;
-    reason: string;
-  }[];
-}
-
-interface TripItinerariesResponse {
-  success: boolean;
-  data: {
-    itineraries: Itinerary[];
-  };
-}
-
-const strategyDetails = {
+const strategyDetails: Record<
+  OptimizationStrategy,
+  {
+    title: string;
+    subtitle: string;
+    description: string;
+  }
+> = {
   BALANCED: {
     title: "Balanced",
+    subtitle: "A balance of exploration and comfort",
     description:
-      "A balance between sightseeing, travel time and relaxation.",
-    subtitle: "The best of both worlds",
-    icon: Route,
-    badge: "Recommended balance",
+      "Combines destination coverage with reasonable travel and activity time.",
   },
   RELAXED: {
     title: "Relaxed",
+    subtitle: "More time at each destination",
     description:
-      "Fewer destinations with a more comfortable schedule.",
-    subtitle: "Take your time and explore",
-    icon: Clock,
-    badge: "Comfort focused",
+      "Prioritizes a comfortable pace with less pressure to cover every destination.",
   },
   MAXIMUM_COVERAGE: {
     title: "Maximum Coverage",
+    subtitle: "Explore as much as possible",
     description:
-      "Prioritizes visiting as many destinations as possible.",
-    subtitle: "See more in less time",
-    icon: Navigation,
-    badge: "More destinations",
+      "Prioritizes visiting more destinations within the available schedule.",
   },
 };
 
-function formatDuration(minutes: number | null | undefined) {
-  if (minutes == null) return "N/A";
+function formatTime(value: string | null | undefined): string {
+  if (!value) return "Not specified";
 
-  const hours = Math.floor(minutes / 60);
-  const remainingMinutes = minutes % 60;
+  const date = new Date(value);
 
-  if (hours === 0) return `${remainingMinutes} min`;
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
 
-  return remainingMinutes
-    ? `${hours} hr ${remainingMinutes} min`
-    : `${hours} hr`;
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
-function formatDistance(meters: number | null | undefined) {
-  if (meters == null) return "N/A";
+function formatDate(value: string): string {
+  const date = new Date(`${value}T00:00:00`);
 
-  return meters >= 1000
-    ? `${(meters / 1000).toFixed(1)} km`
-    : `${Math.round(meters)} m`;
-}
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
 
-function formatDate(date: string) {
-  return new Date(date).toLocaleDateString("en-IN", {
+  return date.toLocaleDateString([], {
     weekday: "long",
     day: "numeric",
     month: "long",
-    year: "numeric",
-    timeZone: "UTC",
   });
+}
+
+function getStrategyName(strategy: OptimizationStrategy): string {
+  return strategyDetails[strategy]?.title ?? strategy;
+}
+
+function getItinerariesFromResponse(
+  response: unknown,
+): Itinerary[] {
+  if (Array.isArray(response)) {
+    return response as Itinerary[];
+  }
+
+  if (!response || typeof response !== "object") {
+    return [];
+  }
+
+  const result = response as Record<string, unknown>;
+
+  if (Array.isArray(result.itineraries)) {
+    return result.itineraries as Itinerary[];
+  }
+
+  if (result.data && typeof result.data === "object") {
+    const data = result.data as Record<string, unknown>;
+
+    if (Array.isArray(data.itineraries)) {
+      return data.itineraries as Itinerary[];
+    }
+  }
+
+  return [];
+}
+
+function deduplicateItineraries(
+  items: Itinerary[],
+): Itinerary[] {
+  const unique = new Map<OptimizationStrategy, Itinerary>();
+
+  for (const item of items) {
+    const existing = unique.get(item.strategy);
+
+    if (!existing) {
+      unique.set(item.strategy, item);
+      continue;
+    }
+
+    if (
+      item.status === "SELECTED" &&
+      existing.status !== "SELECTED"
+    ) {
+      unique.set(item.strategy, item);
+    }
+  }
+
+  return Array.from(unique.values());
 }
 
 export default function ItineraryComparison() {
   const { tripId } = useParams<{ tripId: string }>();
-  const location = useLocation();
   const navigate = useNavigate();
 
-  const state = location.state as LocationState | null;
+  const [itineraries, setItineraries] = useState<Itinerary[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectingId, setSelectingId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
-  const [itineraries, setItineraries] = useState<Itinerary[]>(
-    state?.itineraries ?? [],
+  const uniqueItineraries = useMemo(
+    () => deduplicateItineraries(itineraries),
+    [itineraries],
   );
 
-  const [failures] = useState(state?.failures ?? []);
-
-  const [loading, setLoading] = useState(true);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectingId, setSelectingId] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
   useEffect(() => {
-    if (!tripId) {
-      setError("Invalid trip ID.");
-      setLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-
-    async function loadItineraries() {
-      setLoading(true);
-      setError("");
+    async function fetchItineraries() {
+      if (!tripId) {
+        setError("Trip ID is missing.");
+        setLoading(false);
+        return;
+      }
 
       try {
-        const response = await apiRequest<TripItinerariesResponse>(
+        setLoading(true);
+        setError("");
+
+        const response = await apiRequest<unknown>(
           `/trips/${tripId}/itineraries`,
           {},
           true,
         );
 
-        if (cancelled) return;
+        const fetchedItineraries = deduplicateItineraries(
+          getItinerariesFromResponse(response),
+        );
 
-        setItineraries(response.data.itineraries);
+        setItineraries(fetchedItineraries);
 
-        const selected = response.data.itineraries.find(
-          (item) => item.status === "SELECTED",
+        const selected = fetchedItineraries.find(
+          (itinerary) => itinerary.status === "SELECTED",
         );
 
         setSelectedId(selected?.id ?? null);
+
+        setExpandedId(
+          selected?.id ?? fetchedItineraries[0]?.id ?? null,
+        );
       } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load itineraries.",
-          );
-        }
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load itineraries.",
+        );
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        setLoading(false);
       }
     }
 
-    loadItineraries();
-
-    return () => {
-      cancelled = true;
-    };
+    fetchItineraries();
   }, [tripId]);
 
   async function handleSelectItinerary(itineraryId: string) {
-    setSelectingId(itineraryId);
-    setError("");
-    setSuccess("");
-
     try {
+      setSelectingId(itineraryId);
+      setError("");
+
       await apiRequest(
         `/itineraries/${itineraryId}/select`,
-        { method: "POST" },
+        {
+          method: "POST",
+        },
         true,
       );
 
       setSelectedId(itineraryId);
+      setExpandedId(itineraryId);
 
-      setItineraries((current) =>
-        current.map((item) => ({
-          ...item,
+      setItineraries((previous) =>
+        previous.map((itinerary) => ({
+          ...itinerary,
           status:
-            item.id === itineraryId ? "SELECTED" : "DRAFT",
+            itinerary.id === itineraryId
+              ? "SELECTED"
+              : itinerary.status === "SELECTED"
+                ? "GENERATED"
+                : itinerary.status,
         })),
       );
-
-      setSuccess("Your itinerary has been selected successfully.");
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to select this itinerary.",
+          : "Failed to select itinerary.",
       );
     } finally {
       setSelectingId(null);
     }
   }
 
-  // Loading State
   if (loading) {
     return (
       <AppLayout>
-        <main className="flex min-h-[75vh] flex-col items-center justify-center bg-gradient-to-br from-blue-50/60 via-white to-indigo-50/40">
-          <div className="h-11 w-11 animate-spin rounded-full border-4 border-blue-100 border-t-blue-500" />
-
-          <p className="mt-5 text-sm font-medium text-gray-500">
-            Preparing your itineraries...
+        <div className="flex min-h-[65vh] flex-col items-center justify-center gap-4">
+          <Loader2 className="h-10 w-10 animate-spin text-blue-600" />
+          <p className="text-sm font-medium text-gray-600">
+            Loading your itineraries...
           </p>
-        </main>
+        </div>
       </AppLayout>
     );
   }
 
-  // Error State
-  if (error && itineraries.length === 0) {
+  if (error && uniqueItineraries.length === 0) {
     return (
       <AppLayout>
-        <main className="flex min-h-[75vh] items-center justify-center bg-gradient-to-br from-blue-50/60 via-white to-indigo-50/40 px-6">
-          <div className="w-full max-w-lg rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-500">
-              <AlertCircle size={29} />
+        <div className="mx-auto max-w-3xl px-4 py-16">
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6">
+            <div className="flex items-center gap-3 text-red-700">
+              <AlertCircle className="h-6 w-6" />
+              <h2 className="text-lg font-semibold">
+                Unable to load itineraries
+              </h2>
             </div>
 
-            <h1 className="mt-5 text-xl font-bold text-gray-900">
-              Unable to load itineraries
-            </h1>
-
-            <p className="mt-2 text-sm leading-6 text-gray-500">
-              {error}
-            </p>
+            <p className="mt-3 text-sm text-red-600">{error}</p>
 
             <button
-              onClick={() => navigate(`/trips/${tripId}`)}
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-500 px-6 py-3 font-semibold text-white transition hover:bg-blue-600"
+              onClick={() => navigate(-1)}
+              className="mt-5 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
             >
-              <ArrowLeft size={17} />
-              Return to trip
+              Go Back
             </button>
           </div>
-        </main>
+        </div>
       </AppLayout>
     );
   }
 
-  // Empty State
-  if (itineraries.length === 0) {
+  if (uniqueItineraries.length === 0) {
     return (
       <AppLayout>
-        <main className="flex min-h-[75vh] items-center justify-center bg-gradient-to-br from-blue-50/60 via-white to-indigo-50/40 px-6">
-          <div className="w-full max-w-lg rounded-2xl border border-gray-100 bg-white p-8 text-center shadow-sm">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-500">
-              <AlertCircle size={29} />
-            </div>
-
-            <h1 className="mt-5 text-xl font-bold text-gray-900">
-              No itineraries available
-            </h1>
-
-            <p className="mt-2 text-sm leading-6 text-gray-500">
-              Generate itineraries from your trip workspace to view
-              and compare your travel plans.
-            </p>
-
-            <button
-              onClick={() => navigate(`/trips/${tripId}`)}
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-blue-500 px-6 py-3 font-semibold text-white transition hover:bg-blue-600"
-            >
-              <ArrowLeft size={17} />
-              Return to trip
-            </button>
+        <div className="mx-auto max-w-3xl px-4 py-16 text-center">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50">
+            <Route className="h-8 w-8 text-blue-600" />
           </div>
-        </main>
+
+          <h2 className="mt-5 text-2xl font-bold text-gray-900">
+            No itineraries found
+          </h2>
+
+          <p className="mt-2 text-gray-500">
+            Generate an itinerary from your trip page to see your travel plans here.
+          </p>
+
+          <button
+            onClick={() => navigate(`/trips/${tripId}`)}
+            className="mt-6 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Back to Trip
+          </button>
+        </div>
       </AppLayout>
     );
   }
+
+  const selectedItinerary = uniqueItineraries.find(
+    (itinerary) => itinerary.id === selectedId,
+  );
 
   return (
     <AppLayout>
-      <main className="min-h-screen bg-gradient-to-br from-blue-50/60 via-white to-indigo-50/40">
-        <div className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-
-          {/* Back Navigation */}
+      <div className="min-h-screen bg-gray-50">
+        <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
           <button
             onClick={() => navigate(`/trips/${tripId}`)}
-            className="mb-7 inline-flex items-center gap-2 text-sm font-semibold text-gray-500 transition hover:text-blue-600"
+            className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-gray-500 transition hover:text-blue-600"
           >
-            <ArrowLeft size={17} />
-            Back to trip
+            <ArrowLeft className="h-4 w-4" />
+            Back to Trip
           </button>
 
-          {/* Page Header */}
-          <section className="overflow-hidden rounded-3xl bg-gradient-to-r from-blue-500 to-indigo-600 shadow-xl shadow-blue-100/60">
-            <div className="relative px-7 py-10 sm:px-10 sm:py-12">
-              <div className="pointer-events-none absolute -right-20 -top-28 h-72 w-72 rounded-full bg-white/10 blur-2xl" />
-
-              <div className="relative max-w-3xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/15 px-4 py-2 text-sm font-medium text-blue-50 backdrop-blur">
-                  <Sparkles size={16} />
-                  YOUR TRAVEL PLAN
-                </div>
-
-                <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                  Compare your itineraries
-                </h1>
-
-                <p className="mt-3 max-w-2xl text-sm leading-7 text-blue-100 sm:text-base">
-                  Explore three different approaches to your journey.
-                  Compare schedules, destinations and travel time to
-                  choose the itinerary that works best for you.
-                </p>
-
-                <div className="mt-6 flex flex-wrap gap-3">
-                  {["Balanced", "Relaxed", "Maximum Coverage"].map(
-                    (style) => (
-                      <span
-                        key={style}
-                        className="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white"
-                      >
-                        {style}
-                      </span>
-                    ),
-                  )}
-                </div>
-              </div>
+          <div className="mb-8">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-blue-100 px-3 py-1.5 text-xs font-semibold text-blue-700">
+              <Sparkles className="h-3.5 w-3.5" />
+              AI GENERATED ITINERARIES
             </div>
-          </section>
 
-          {/* Success Message */}
-          {success && (
-            <div className="mt-6 flex items-center gap-3 rounded-xl border border-green-100 bg-green-50 p-4 text-sm font-medium text-green-700">
-              <CheckCircle2 size={19} className="shrink-0" />
-              {success}
-            </div>
-          )}
+            <h1 className="text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+              Your Travel Itineraries
+            </h1>
 
-          {/* Error Message */}
+            <p className="mt-2 max-w-2xl text-gray-500">
+              Explore your personalized travel strategies, understand their
+              tradeoffs and choose the itinerary that suits your trip.
+            </p>
+          </div>
+
           {error && (
-            <div className="mt-6 flex items-start gap-3 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-600">
-              <AlertCircle size={19} className="mt-0.5 shrink-0" />
+            <div className="mb-6 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <AlertCircle className="h-5 w-5 shrink-0" />
               {error}
             </div>
           )}
 
-          {/* Strategy Failures */}
-          {failures.length > 0 && (
-            <section className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-6">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
-                  <AlertCircle size={21} />
+          {selectedItinerary && (
+            <div className="mb-7 flex flex-col justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-5 sm:flex-row sm:items-center">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-blue-700">
+                  <CheckCircle2 className="h-5 w-5" />
+                  CURRENTLY SELECTED
                 </div>
 
-                <div>
-                  <h2 className="font-bold text-amber-900">
-                    Some strategies could not be generated
-                  </h2>
+                <h2 className="mt-2 text-xl font-bold text-gray-900">
+                  {getStrategyName(selectedItinerary.strategy)}
+                </h2>
 
-                  <p className="mt-1 text-xs text-amber-700">
-                    The following strategies could not produce a feasible itinerary.
-                  </p>
-                </div>
+                <p className="mt-1 text-sm text-gray-600">
+                  Your selected travel strategy is saved.
+                </p>
               </div>
 
-              <div className="mt-4 space-y-3">
-                {failures.map((failure) => (
-                  <div
-                    key={failure.strategy}
-                    className="rounded-xl border border-amber-200/70 bg-white/60 p-4"
-                  >
-                    <p className="text-sm font-semibold text-amber-900">
-                      {failure.strategy}
-                    </p>
-
-                    <p className="mt-1 text-sm leading-6 text-amber-800">
-                      {failure.reason}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </section>
+              <button
+                onClick={() => {
+                  setExpandedId(selectedItinerary.id);
+                  document
+                    .getElementById(`itinerary-${selectedItinerary.id}`)
+                    ?.scrollIntoView({ behavior: "smooth" });
+                }}
+                className="rounded-xl border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+              >
+                View Selected Plan
+              </button>
+            </div>
           )}
 
-          {/* Comparison Section */}
-          <section className="mt-12">
-            <div className="mb-7">
-              <span className="text-sm font-bold uppercase tracking-widest text-blue-500">
-                Choose your travel style
-              </span>
-
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-gray-900">
-                Compare travel strategies
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">
+                Available Strategies
               </h2>
-
-              <p className="mt-2 text-sm text-gray-500">
-                Each strategy offers a different approach to organizing your trip.
+              <p className="mt-1 text-sm text-gray-500">
+                {uniqueItineraries.length} unique travel strategies generated.
               </p>
             </div>
+          </div>
 
-            <div className="grid gap-6 lg:grid-cols-3">
-              {itineraries.map((itinerary) => {
-                const details = strategyDetails[itinerary.strategy];
-                const StrategyIcon = details.icon;
-                const isSelected = selectedId === itinerary.id;
-                const isSelecting = selectingId === itinerary.id;
+          <div className="space-y-7">
+            {uniqueItineraries.map((itinerary) => {
+              const strategy = strategyDetails[itinerary.strategy];
+              const isSelected = selectedId === itinerary.id;
+              const isExpanded = expandedId === itinerary.id;
+              const isSelecting = selectingId === itinerary.id;
 
-                const totalStops = itinerary.days.reduce(
-                  (total, day) => total + day.stops.length,
-                  0,
-                );
+              const destinationCount = itinerary.days.reduce(
+                (total, day) => total + day.stops.length,
+                0,
+              );
 
-                return (
-                  <article
-                    key={itinerary.id}
-                    className={`group relative overflow-hidden rounded-2xl border bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl ${
-                      isSelected
-                        ? "border-blue-400 shadow-lg shadow-blue-100/60"
-                        : "border-gray-100 hover:border-blue-200"
-                    }`}
-                  >
-                    {/* Selected Badge */}
-                    {isSelected && (
-                      <div className="absolute right-0 top-0 rounded-bl-xl bg-gradient-to-r from-blue-500 to-indigo-600 px-4 py-2 text-xs font-bold text-white">
-                        <span className="flex items-center gap-1.5">
-                          <CheckCircle2 size={14} />
-                          SELECTED
-                        </span>
-                      </div>
-                    )}
-
-                    {/* Card Header */}
-                    <div className="bg-gradient-to-br from-blue-50 to-indigo-50/70 p-6">
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-blue-500 shadow-sm">
-                        <StrategyIcon size={26} />
-                      </div>
-
-                      <p className="mt-5 text-xs font-bold uppercase tracking-wider text-blue-500">
-                        {details.badge}
-                      </p>
-
-                      <h3 className="mt-2 text-2xl font-bold text-gray-900">
-                        {details.title}
-                      </h3>
-
-                      <p className="mt-2 min-h-12 text-sm leading-6 text-gray-500">
-                        {details.description}
-                      </p>
-                    </div>
-
-                    {/* Card Body */}
-                    <div className="p-6">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
-                          <div className="flex items-center gap-2 text-blue-500">
-                            <MapPin size={18} />
-                          </div>
-
-                          <p className="mt-3 text-2xl font-bold text-gray-900">
-                            {totalStops}
-                          </p>
-
-                          <p className="mt-1 text-xs text-gray-500">
-                            Total stops
-                          </p>
-                        </div>
-
-                        <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
-                          <div className="flex items-center gap-2 text-indigo-500">
-                            <CalendarDays size={18} />
-                          </div>
-
-                          <p className="mt-3 text-2xl font-bold text-gray-900">
-                            {itinerary.days.length}
-                          </p>
-
-                          <p className="mt-1 text-xs text-gray-500">
-                            Travel days
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* AI Summary */}
-                      {itinerary.aiContent?.summary && (
-                        <div className="mt-6 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
-                          <div className="flex items-center gap-2 text-sm font-bold text-blue-700">
-                            <Sparkles size={17} />
-                            AI Overview
-                          </div>
-
-                          <p className="mt-3 text-sm leading-6 text-gray-600">
-                            {itinerary.aiContent.summary}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Select Button */}
-                      <button
-                        disabled={selectingId !== null || isSelected}
-                        onClick={() =>
-                          handleSelectItinerary(itinerary.id)
-                        }
-                        className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-bold transition ${
-                          isSelected
-                            ? "cursor-default bg-green-50 text-green-700"
-                            : "bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md shadow-blue-100 hover:-translate-y-0.5 hover:from-blue-600 hover:to-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                        }`}
-                      >
-                        {isSelected ? (
-                          <>
-                            <CheckCircle2 size={18} />
-                            Selected itinerary
-                          </>
-                        ) : isSelecting ? (
-                          <>
-                            <RefreshCw size={17} className="animate-spin" />
-                            Selecting...
-                          </>
-                        ) : (
-                          <>
-                            Select this itinerary
-                            <ArrowLeft
-                              size={17}
-                              className="rotate-180"
-                            />
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Daily Schedules */}
-          <section className="mt-16">
-            <div className="mb-8">
-              <span className="text-sm font-bold uppercase tracking-widest text-blue-500">
-                Detailed breakdown
-              </span>
-
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-gray-900">
-                Daily schedules
-              </h2>
-
-              <p className="mt-2 text-sm text-gray-500">
-                Review the stops, timings and travel details for each strategy.
-              </p>
-            </div>
-
-            <div className="space-y-14">
-              {itineraries.map((itinerary) => {
-                const details = strategyDetails[itinerary.strategy];
-                const isSelected = selectedId === itinerary.id;
-
-                const totalStops = itinerary.days.reduce(
-                  (total, day) => total + day.stops.length,
-                  0,
-                );
-
-                return (
-                  <section key={itinerary.id}>
-                    {/* Strategy Heading */}
-                    <div className="mb-6 flex flex-col justify-between gap-4 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:flex-row sm:items-center">
-                      <div className="flex items-center gap-4">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-500">
-                          <Route size={23} />
+              return (
+                <section
+                  id={`itinerary-${itinerary.id}`}
+                  key={itinerary.id}
+                  className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition ${
+                    isSelected
+                      ? "border-blue-400 ring-2 ring-blue-100"
+                      : "border-gray-200"
+                  }`}
+                >
+                  <div className="p-6 sm:p-7">
+                    <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-start">
+                      <div className="flex gap-4">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50">
+                          <Route className="h-6 w-6 text-blue-600" />
                         </div>
 
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-lg font-bold text-gray-900">
-                              {details.title}
+                            <h3 className="text-xl font-bold text-gray-900">
+                              {strategy?.title ?? itinerary.strategy}
                             </h3>
 
                             {isSelected && (
-                              <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+                              <span className="flex items-center gap-1 rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
                                 Selected
                               </span>
                             )}
                           </div>
 
-                          <p className="mt-1 text-sm text-gray-500">
-                            {itinerary.days.length} travel days · {totalStops} destinations
+                          <p className="mt-1 text-sm font-medium text-blue-600">
+                            {strategy?.subtitle}
+                          </p>
+
+                          <p className="mt-2 max-w-xl text-sm leading-6 text-gray-500">
+                            {strategy?.description}
                           </p>
                         </div>
                       </div>
 
-                      <span className="w-fit rounded-full bg-blue-50 px-4 py-2 text-xs font-semibold text-blue-600">
-                        {details.badge}
-                      </span>
+                      <button
+                        onClick={() =>
+                          handleSelectItinerary(itinerary.id)
+                        }
+                        disabled={isSelecting || isSelected}
+                        className={`flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold transition ${
+                          isSelected
+                            ? "cursor-default bg-blue-50 text-blue-700"
+                            : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+                        }`}
+                      >
+                        {isSelecting ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                            Selecting...
+                          </>
+                        ) : isSelected ? (
+                          <>
+                            <CheckCircle2 className="h-4 w-4" />
+                            Selected
+                          </>
+                        ) : (
+                          "Select This Strategy"
+                        )}
+                      </button>
                     </div>
 
-                    {/* Day Cards */}
-                    <div className="space-y-6">
-                      {itinerary.days.map((day, index) => {
-                        const aiDay = itinerary.aiContent?.days?.find(
-                          (item) =>
-                            item.date.slice(0, 10) ===
-                            String(day.date).slice(0, 10),
-                        );
+                    <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl bg-gray-50 p-4">
+                        <div className="flex items-center gap-2 text-gray-500">
+                          <CalendarDays className="h-4 w-4" />
+                          <span className="text-xs">Duration</span>
+                        </div>
 
-                        return (
-                          <article
-                            key={day.id}
-                            className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm"
-                          >
-                            {/* Day Header */}
-                            <div className="border-b border-gray-100 bg-gradient-to-r from-blue-50 to-indigo-50/50 px-6 py-5">
-                              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                                <div className="flex items-center gap-4">
-                                  <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm">
-                                    <span className="text-[9px] font-semibold">
-                                      DAY
-                                    </span>
+                        <p className="mt-2 text-xl font-bold text-gray-900">
+                          {itinerary.days.length} days
+                        </p>
+                      </div>
 
-                                    <span className="text-lg font-bold leading-none">
-                                      {index + 1}
-                                    </span>
-                                  </div>
+                      <div className="rounded-xl bg-gray-50 p-4">
+                        <div className="flex items-center gap-2 text-gray-500">
+                          <MapPin className="h-4 w-4" />
+                          <span className="text-xs">Destinations</span>
+                        </div>
 
-                                  <div>
-                                    <h4 className="font-bold text-gray-900">
-                                      {formatDate(String(day.date))}
-                                    </h4>
+                        <p className="mt-2 text-xl font-bold text-gray-900">
+                          {destinationCount}
+                        </p>
+                      </div>
 
-                                    <p className="mt-1 text-xs text-gray-500">
-                                      {day.stops.length} scheduled destinations
-                                    </p>
-                                  </div>
+                      <div className="col-span-2 rounded-xl bg-amber-50 p-4 sm:col-span-1">
+                        <div className="flex items-center gap-2 text-amber-700">
+                          <Star className="h-4 w-4" />
+                          <span className="text-xs">
+                            Optimization Score
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-xl font-bold text-amber-800">
+                          {itinerary.score ?? "N/A"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={() =>
+                        setExpandedId(isExpanded ? null : itinerary.id)
+                      }
+                      className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm font-semibold text-gray-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                    >
+                      {isExpanded ? (
+                        <>
+                          Hide Itinerary Details
+                          <ChevronUp className="h-4 w-4" />
+                        </>
+                      ) : (
+                        <>
+                          View AI Insights and Daily Schedule
+                          <ChevronDown className="h-4 w-4" />
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="border-t border-gray-100 bg-gray-50/70 p-6 sm:p-7">
+                      <div className="mb-5 flex items-center gap-2">
+                        <Sparkles className="h-5 w-5 text-purple-600" />
+                        <h4 className="text-lg font-bold text-gray-900">
+                          AI-Powered Insights
+                        </h4>
+                      </div>
+
+                      <div className="rounded-xl bg-purple-50 p-5">
+                        <h5 className="mb-3 text-sm font-semibold text-purple-800">
+                          Overall Summary
+                        </h5>
+
+                        <p className="text-sm leading-7 text-gray-700">
+                          {itinerary.aiContent?.summary ||
+                            "No AI summary is available for this itinerary."}
+                        </p>
+                      </div>
+
+                      <div className="mt-5 grid gap-5 md:grid-cols-2">
+                        <div className="rounded-xl border border-green-100 bg-green-50/70 p-5">
+                          <h5 className="mb-4 flex items-center gap-2 font-semibold text-green-800">
+                            <CheckCircle2 className="h-5 w-5" />
+                            Key Highlights
+                          </h5>
+
+                          {itinerary.aiContent?.highlights?.length ? (
+                            <ul className="space-y-3">
+                              {itinerary.aiContent.highlights.map(
+                                (highlight, index) => (
+                                  <li
+                                    key={index}
+                                    className="flex gap-3 text-sm leading-6 text-gray-700"
+                                  >
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-green-600" />
+                                    {highlight}
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          ) : (
+                            <p className="text-sm text-gray-500">
+                              No highlights available.
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="rounded-xl border border-amber-100 bg-amber-50/70 p-5">
+                          <h5 className="mb-4 flex items-center gap-2 font-semibold text-amber-800">
+                            <Scale className="h-5 w-5" />
+                            Tradeoffs
+                          </h5>
+
+                          {itinerary.aiContent?.tradeoffs?.length ? (
+                            <ul className="space-y-3">
+                              {itinerary.aiContent.tradeoffs.map(
+                                (tradeoff, index) => (
+                                  <li
+                                    key={index}
+                                    className="flex gap-3 text-sm leading-6 text-gray-700"
+                                  >
+                                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-600" />
+                                    {tradeoff}
+                                  </li>
+                                ),
+                              )}
+                            </ul>
+                          ) : (
+                            <p className="text-sm text-gray-500">
+                              No tradeoffs available.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mb-5 mt-9 flex items-center gap-3">
+                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100">
+                          <CalendarDays className="h-5 w-5 text-blue-600" />
+                        </div>
+
+                        <div>
+                          <h4 className="text-lg font-bold text-gray-900">
+                            Daily Itinerary
+                          </h4>
+
+                          <p className="text-sm text-gray-500">
+                            Your planned destinations and schedule.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-5">
+                        {itinerary.days.map((day, dayIndex) => {
+                          const aiDay =
+                            itinerary.aiContent?.days?.find(
+                              (item) => item.date === day.date,
+                            );
+
+                          return (
+                            <div
+                              key={day.id}
+                              className="rounded-xl border border-gray-200 bg-white p-5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
+                                    Day {dayIndex + 1}
+                                  </p>
+
+                                  <h5 className="mt-1 text-lg font-bold text-gray-900">
+                                    {formatDate(day.date)}
+                                  </h5>
                                 </div>
 
-                                <div className="flex items-center gap-2 rounded-xl border border-white bg-white/80 px-4 py-3 text-sm font-semibold text-gray-700">
-                                  <Clock size={17} className="text-blue-500" />
-                                  {day.startTime} – {day.endTime}
+                                <div className="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
+                                  <Clock className="h-4 w-4 text-blue-600" />
+                                  {formatTime(day.startTime)} –{" "}
+                                  {formatTime(day.endTime)}
                                 </div>
                               </div>
 
                               {aiDay?.description && (
-                                <div className="mt-5 flex items-start gap-3 rounded-xl border border-blue-100/70 bg-white/70 p-4">
-                                  <Sparkles
-                                    size={17}
-                                    className="mt-0.5 shrink-0 text-blue-500"
-                                  />
-
-                                  <p className="text-sm leading-6 text-gray-600">
-                                    {aiDay.description}
-                                  </p>
-                                </div>
+                                <p className="mt-4 rounded-lg bg-blue-50 p-4 text-sm leading-6 text-gray-700">
+                                  {aiDay.description}
+                                </p>
                               )}
-                            </div>
 
-                            {/* Stops */}
-                            <div className="p-5 sm:p-6">
                               {day.stops.length === 0 ? (
-                                <p className="py-6 text-center text-sm text-gray-500">
+                                <p className="mt-4 text-sm text-gray-500">
                                   No destinations scheduled for this day.
                                 </p>
                               ) : (
-                                <div className="space-y-0">
+                                <div className="mt-5 space-y-4">
                                   {day.stops.map((stop, stopIndex) => {
-                                    const aiStop = aiDay?.stops?.find(
-                                      (item) =>
-                                        item.destinationId === stop.destinationId,
-                                    );
-
-                                    const isLast =
-                                      stopIndex === day.stops.length - 1;
+                                    const aiStop =
+                                      aiDay?.stops?.find(
+                                        (item) =>
+                                          item.destinationId ===
+                                          stop.destinationId,
+                                      );
 
                                     return (
                                       <div
                                         key={stop.id}
-                                        className="relative flex gap-4 sm:gap-5"
+                                        className="flex gap-4"
                                       >
-                                        {/* Timeline */}
                                         <div className="flex flex-col items-center">
-                                          <div className="z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-sm font-bold text-blue-600 ring-4 ring-white">
-                                            {stop.sequence}
+                                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
+                                            {stopIndex + 1}
                                           </div>
 
-                                          {!isLast && (
-                                            <div className="min-h-full w-px bg-gradient-to-b from-blue-200 to-indigo-100" />
+                                          {stopIndex <
+                                            day.stops.length - 1 && (
+                                            <div className="mt-2 min-h-10 w-px bg-blue-200" />
                                           )}
                                         </div>
 
-                                        {/* Stop Details */}
-                                        <div className="min-w-0 flex-1 pb-8">
-                                          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                                            <div className="min-w-0">
-                                              <h5 className="text-base font-bold text-gray-900">
+                                        <div className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white p-4">
+                                          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                                            <div>
+                                              <h6 className="font-semibold text-gray-900">
                                                 {stop.destination.name}
-                                              </h5>
+                                              </h6>
 
-                                              <p className="mt-1 text-sm leading-6 text-gray-500">
+                                              <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-500">
+                                                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                                 {stop.destination.address}
                                               </p>
                                             </div>
 
-                                            <span className="w-fit shrink-0 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
-                                              Stop {stop.sequence}
-                                            </span>
+                                            <div className="shrink-0 rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700">
+                                              {formatTime(stop.arrivalTime)}
+                                              {" – "}
+                                              {formatTime(stop.departureTime)}
+                                            </div>
                                           </div>
 
                                           {aiStop?.description && (
-                                            <div className="mt-4 rounded-xl bg-gray-50 p-4">
-                                              <div className="mb-2 flex items-center gap-2 text-xs font-bold text-gray-600">
-                                                <Sparkles
-                                                  size={15}
-                                                  className="text-blue-500"
-                                                />
-                                                Visit overview
-                                              </div>
-
-                                              <p className="text-sm leading-6 text-gray-600">
-                                                {aiStop.description}
-                                              </p>
-                                            </div>
+                                            <p className="mt-3 border-t border-gray-100 pt-3 text-sm leading-6 text-gray-600">
+                                              {aiStop.description}
+                                            </p>
                                           )}
 
-                                          {/* Timing Information */}
-                                          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-3">
-                                              <div className="flex items-center gap-2 text-xs text-gray-400">
-                                                <Clock size={14} />
-                                                Arrival
-                                              </div>
+                                          <div className="mt-4 flex flex-wrap gap-3 text-xs text-gray-500">
+                                            <span className="flex items-center gap-1">
+                                              <Clock className="h-3.5 w-3.5" />
+                                              Visit:{" "}
+                                              {stop.visitDurationMinutes} min
+                                            </span>
 
-                                              <p className="mt-2 text-sm font-bold text-gray-800">
-                                                {stop.arrivalTime}
-                                              </p>
-                                            </div>
-
-                                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-3">
-                                              <div className="flex items-center gap-2 text-xs text-gray-400">
-                                                <Navigation size={14} />
-                                                Visit starts
-                                              </div>
-
-                                              <p className="mt-2 text-sm font-bold text-gray-800">
-                                                {stop.visitStartTime ?? "N/A"}
-                                              </p>
-                                            </div>
-
-                                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-3">
-                                              <div className="flex items-center gap-2 text-xs text-gray-400">
-                                                <Timer size={14} />
-                                                Visit duration
-                                              </div>
-
-                                              <p className="mt-2 text-sm font-bold text-gray-800">
-                                                {formatDuration(
-                                                  stop.visitDurationMinutes,
-                                                )}
-                                              </p>
-                                            </div>
-
-                                            <div className="rounded-xl border border-gray-100 bg-gray-50 p-3">
-                                              <div className="flex items-center gap-2 text-xs text-gray-400">
-                                                <CheckCircle2 size={14} />
-                                                Departure
-                                              </div>
-
-                                              <p className="mt-2 text-sm font-bold text-gray-800">
-                                                {stop.departureTime}
-                                              </p>
-                                            </div>
+                                            {stop.travelDurationFromPrevious !==
+                                              null && (
+                                              <span className="flex items-center gap-1">
+                                                <Route className="h-3.5 w-3.5" />
+                                                Travel:{" "}
+                                                {
+                                                  stop.travelDurationFromPrevious
+                                                }{" "}
+                                                min
+                                              </span>
+                                            )}
                                           </div>
-
-                                          {/* Travel Information */}
-                                          {(stop.waitingDurationMinutes > 0 ||
-                                            stop.travelDurationFromPrevious != null) && (
-                                            <div className="mt-4 flex flex-wrap gap-3">
-                                              {stop.waitingDurationMinutes > 0 && (
-                                                <span className="inline-flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
-                                                  <Clock size={14} />
-                                                  Waiting:{" "}
-                                                  {formatDuration(
-                                                    stop.waitingDurationMinutes,
-                                                  )}
-                                                </span>
-                                              )}
-
-                                              {stop.travelDurationFromPrevious != null && (
-                                                <span className="inline-flex items-center gap-2 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700">
-                                                  <Car size={14} />
-                                                  Travel:{" "}
-                                                  {formatDuration(
-                                                    stop.travelDurationFromPrevious,
-                                                  )}
-                                                </span>
-                                              )}
-
-                                              {stop.travelDistanceFromPrevious != null && (
-                                                <span className="inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-700">
-                                                  <Route size={14} />
-                                                  Distance:{" "}
-                                                  {formatDistance(
-                                                    stop.travelDistanceFromPrevious,
-                                                  )}
-                                                </span>
-                                              )}
-                                            </div>
-                                          )}
                                         </div>
                                       </div>
                                     );
@@ -808,45 +730,27 @@ export default function ItineraryComparison() {
                                 </div>
                               )}
                             </div>
-                          </article>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </section>
-                );
-              })}
-            </div>
-          </section>
+                  )}
+                </section>
+              );
+            })}
+          </div>
 
-          {/* Bottom CTA */}
-          <section className="mt-16 overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 to-indigo-600 px-7 py-9 shadow-xl shadow-blue-100/60 sm:px-10">
-            <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-medium text-blue-100">
-                  <Trophy size={17} />
-                  YOUR JOURNEY, YOUR CHOICE
-                </div>
-
-                <h2 className="mt-3 text-2xl font-bold text-white">
-                  Ready to explore?
-                </h2>
-
-                <p className="mt-2 text-sm leading-6 text-blue-100">
-                  Select the itinerary that best matches your travel style.
-                </p>
-              </div>
-
-              <button
-                onClick={() => navigate(`/trips/${tripId}`)}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 font-semibold text-blue-600 shadow-sm transition hover:-translate-y-0.5 hover:bg-blue-50"
-              >
-                <ArrowLeft size={17} />
-                Back to trip
-              </button>
-            </div>
-          </section>
+          <div className="mt-10 flex justify-center">
+            <button
+              onClick={() => navigate(`/trips/${tripId}`)}
+              className="inline-flex items-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:border-blue-300 hover:text-blue-600"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to Trip
+            </button>
+          </div>
         </div>
-      </main>
+      </div>
     </AppLayout>
   );
 }
