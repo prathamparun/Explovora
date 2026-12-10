@@ -3,6 +3,29 @@ export type OptimizationStrategy =
   | "RELAXED"
   | "MAXIMUM_COVERAGE";
 
+export interface DestinationResearch {
+  destinationId: string;
+  destinationName: string;
+  description: string;
+  famousFor: string[];
+  highlights: string[];
+  mustDoActivities: string[];
+  practicalTips: string[];
+  estimatedDurations: Record<OptimizationStrategy, number>;
+}
+
+export interface FeasibilityIssue {
+  destinationId: string;
+  issue: string;
+  suggestedDurationMinutes: number | null;
+}
+
+export interface FeasibilityReview {
+  status: "FEASIBLE" | "NEEDS_ATTENTION" | "UNVERIFIED";
+  summary: string;
+  issues: FeasibilityIssue[];
+}
+
 export interface OptimizationDestination {
   id: string;
   name: string;
@@ -38,6 +61,11 @@ export interface OptimizationInput {
 export interface VisitDuration {
   destinationId: string;
   durationMinutes: number;
+}
+
+export interface DestinationResearchResult {
+  durations: Record<OptimizationStrategy, VisitDuration[]>;
+  research: DestinationResearch[];
 }
 
 export interface ScheduledStop {

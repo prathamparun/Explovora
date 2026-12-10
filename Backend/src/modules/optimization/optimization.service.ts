@@ -150,6 +150,7 @@ export async function planTrip(
   const composedItineraries = await composeItineraries(
     input,
     result.itineraries,
+    result.research,
   );
 
   const savedItineraries = await prisma.$transaction(
@@ -163,7 +164,10 @@ export async function planTrip(
               score: candidate.score,
               status: "DRAFT",
               aiContent: JSON.parse(
-                JSON.stringify(candidate.aiContent),
+                JSON.stringify({
+                  ...candidate.aiContent,
+                  destinationResearch: result.research,
+                }),
               ),
               days: {
                 create: candidate.days.map((day) => ({

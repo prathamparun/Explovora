@@ -1,11 +1,12 @@
 import type {
   CandidateItinerary,
+  DestinationResearch,
   OptimizationInput,
   OptimizationStrategy,
 } from "./optimization.types";
 
 import { validateOptimizationInput } from "./optimization.validation";
-import { estimateVisitDurationsWithAI } from "./duration-estimation.service";
+import { researchDestinationsWithAI } from "./duration-estimation.service";
 import { generateCandidate } from "./candidate-generation.service";
 import { scoreCandidate } from "./candidate-scoring.service";
 
@@ -21,6 +22,7 @@ export interface ScoredItinerary extends CandidateItinerary {
 
 export interface StrategyGenerationResult {
   itineraries: ScoredItinerary[];
+  research: DestinationResearch[];
   failures: {
     strategy: OptimizationStrategy;
     reason: string;
@@ -32,18 +34,18 @@ export async function generateItineraries(
 ): Promise<StrategyGenerationResult> {
   validateOptimizationInput(input);
 
-  const durations = await estimateVisitDurationsWithAI(
-    input.destinations,
-  );
+  const researchResult = await researchDestinationsWithAI(input);
 
   const itineraries: ScoredItinerary[] = [];
   const failures: StrategyGenerationResult["failures"] = [];
 
   for (const strategy of STRATEGIES) {
     try {
+      const strategyDurations = researchResult.durations[strategy];
+
       const candidate = generateCandidate(
         input,
-        durations,
+        strategyDurations,
         strategy,
       );
 
@@ -72,7 +74,7 @@ export async function generateItineraries(
     const failureDetails = failures
       .map((failure) => `${failure.strategy}: ${failure.reason}`)
       .join(" | ");
-  
+
     throw new Error(
       `No feasible itinerary strategies could be generated. ${failureDetails}`,
     );
@@ -80,6 +82,7 @@ export async function generateItineraries(
 
   return {
     itineraries,
+    research: researchResult.research,
     failures,
   };
 }

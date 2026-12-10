@@ -84,13 +84,6 @@ export function generateCandidate(
     }
   }
 
-  const maxStopsPerDay =
-    overrides.maxStopsPerDay ?? options.maxStopsPerDay;
-
-  const remaining = new Set(
-    destinations.map((destination) => destination.id),
-  );
-
   const durationMap = new Map(
     durations.map((item) => [
       item.destinationId,
@@ -98,11 +91,32 @@ export function generateCandidate(
     ]),
   );
 
+  if (
+    destinations.some(
+      (destination) =>
+        !durationMap.has(destination.id) ||
+        !Number.isInteger(durationMap.get(destination.id)) ||
+        durationMap.get(destination.id)! < 15 ||
+        durationMap.get(destination.id)! > 240,
+    )
+  ) {
+    throw new Error(
+      `Invalid or missing visit-duration estimates for ${strategy} strategy`,
+    );
+  }
+
   const indexMap = new Map(
     destinations.map((destination, index) => [
       destination.id,
       index,
     ]),
+  );
+
+  const maxStopsPerDay =
+    overrides.maxStopsPerDay ?? options.maxStopsPerDay;
+
+  const remaining = new Set(
+    destinations.map((destination) => destination.id),
   );
 
   const days = getTripDates(trip.startDate, trip.endDate);
@@ -114,7 +128,6 @@ export function generateCandidate(
   );
 
   const dailyStart = parseTime(trip.startTime);
-  const dailyEnd = parseTime(trip.endTime);
 
   for (const date of days) {
     const stops: ScheduledStop[] = [];
@@ -154,8 +167,7 @@ export function generateCandidate(
 
           const travelMinutes = Math.ceil(travelSeconds / 60);
 
-          const visitDuration =
-            durationMap.get(destination.id) ?? 60;
+          const visitDuration = durationMap.get(destination.id)!;
 
           const arrival = currentTime + travelMinutes;
 

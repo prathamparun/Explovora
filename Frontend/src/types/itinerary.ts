@@ -3,6 +3,42 @@ export type OptimizationStrategy =
   | "RELAXED"
   | "MAXIMUM_COVERAGE";
 
+export interface DestinationResearch {
+  destinationId: string;
+  destinationName: string;
+  description: string;
+  famousFor: string[];
+  highlights: string[];
+  mustDoActivities: string[];
+  practicalTips: string[];
+  estimatedDurations: Record<OptimizationStrategy, number>;
+}
+
+export interface LegacyDestinationResearch {
+  destinationId: string;
+  description: string;
+  highlights: string[];
+  mustDoActivities: string[];
+  practicalTips: string[];
+  estimatedVisitDurationMinutes: number;
+}
+
+export type DestinationResearchEntry =
+  | DestinationResearch
+  | LegacyDestinationResearch;
+
+export interface FeasibilityIssue {
+  destinationId: string;
+  issue: string;
+  suggestedDurationMinutes: number | null;
+}
+
+export interface FeasibilityReview {
+  status: "FEASIBLE" | "NEEDS_ATTENTION" | "UNVERIFIED";
+  summary: string;
+  issues: FeasibilityIssue[];
+}
+
 export interface ItineraryStop {
   id: string;
   destinationId: string;
@@ -39,16 +75,8 @@ export interface Itinerary {
   status: string;
   aiContent: {
     summary?: string;
-    highlights?: string[];
-    tradeoffs?: string[];
-    days?: Array<{
-      date: string;
-      description: string;
-      stops: Array<{
-        destinationId: string;
-        description: string;
-      }>;
-    }>;
+    feasibility?: FeasibilityReview;
+    destinationResearch?: DestinationResearchEntry[];
   } | null;
   days: ItineraryDay[];
 }

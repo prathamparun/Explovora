@@ -1,21 +1,29 @@
 import { llmService } from "../../integrations/llm/llm.service";
 import type {
   CandidateItinerary,
+  DestinationResearch,
+  FeasibilityReview,
   OptimizationInput,
+  OptimizationStrategy,
 } from "./optimization.types";
 
 export interface ItineraryComposition {
   summary: string;
-  highlights: string[];
-  tradeoffs: string[];
-  days: {
-    date: string;
-    description: string;
-    stops: {
-      destinationId: string;
-      description: string;
-    }[];
-  }[];
+  feasibility: FeasibilityReview;
+}
+
+function createFallback(
+  candidate: CandidateItinerary,
+): ItineraryComposition {
+  return {
+    summary: `${candidate.strategy.replaceAll("_", " ").toLowerCase()} itinerary covering ${candidate.visitedDestinationIds.length} destinations across ${candidate.days.length} days.`,
+    feasibility: {
+      status: "UNVERIFIED",
+      summary:
+        "The schedule passed backend constraint checks. Practical exploration time has not been independently verified.",
+      issues: [],
+    },
+  };
 }
 
 function extractJSON(text: string): unknown {
@@ -27,232 +35,166 @@ function extractJSON(text: string): unknown {
   return JSON.parse(cleaned);
 }
 
-function createFallback(
-  candidate: CandidateItinerary,
-): ItineraryComposition {
-  return {
-    summary: `This ${candidate.strategy.replaceAll("_", " ").toLowerCase()} itinerary includes ${candidate.visitedDestinationIds.length} destinations across ${candidate.days.length} days. The schedule follows the validated route and available time constraints.`,
-    highlights: [
-      `${candidate.visitedDestinationIds.length} destinations are included in the itinerary.`,
-      `${candidate.days.length} days of planned exploration.`,
-      "The destination order follows the calculated route.",
-    ],
-    tradeoffs: [
-      candidate.unvisitedDestinationIds.length > 0
-        ? `${candidate.unvisitedDestinationIds.length} selected destinations could not be included in this itinerary.`
-        : "All selected destinations are included.",
-      "Actual conditions such as traffic and unexpected delays may affect the schedule.",
-    ],
-    days: candidate.days.map((day) => ({
-      date: day.date,
-      description: `Explore ${day.stops.length} destinations according to the planned schedule for this day.`,
-      stops: day.stops.map((stop) => ({
-        destinationId: stop.destinationId,
-        description: `Visit ${stop.destinationName} as part of the day's planned route.`,
-      })),
-    })),
-  };
-}
-
 function validateComposition(
   value: unknown,
-  candidate: CandidateItinerary,
 ): ItineraryComposition {
   if (!value || typeof value !== "object") {
-    throw new Error("Invalid composition response");
+    throw new Error("Invalid feasibility response");
   }
 
   const result = value as Record<string, unknown>;
 
   if (
     typeof result.summary !== "string" ||
-    !Array.isArray(result.highlights) ||
-    !Array.isArray(result.tradeoffs) ||
-    !Array.isArray(result.days)
+    !result.feasibility ||
+    typeof result.feasibility !== "object"
   ) {
     throw new Error("Invalid composition structure");
   }
 
+  const feasibility =
+    result.feasibility as Record<string, unknown>;
+
   if (
-    !result.highlights.every(
-      (item) => typeof item === "string",
+    !["FEASIBLE", "NEEDS_ATTENTION"].includes(
+      feasibility.status as string,
     ) ||
-    !result.tradeoffs.every(
-      (item) => typeof item === "string",
-    )
+    typeof feasibility.summary !== "string" ||
+    !Array.isArray(feasibility.issues)
   ) {
-    throw new Error("Invalid composition text fields");
+    throw new Error("Invalid feasibility structure");
   }
 
-  if (result.days.length !== candidate.days.length) {
-    throw new Error("LLM changed the itinerary day count");
-  }
-
-  const days = result.days.map((rawDay, index) => {
-    if (!rawDay || typeof rawDay !== "object") {
-      throw new Error("Invalid itinerary day");
+  const issues = feasibility.issues.map((item) => {
+    if (!item || typeof item !== "object") {
+      throw new Error("Invalid feasibility issue");
     }
 
-    const day = rawDay as Record<string, unknown>;
-    const expectedDay = candidate.days[index];
+    const issue = item as Record<string, unknown>;
 
     if (
-      day.date !== expectedDay.date ||
-      typeof day.description !== "string" ||
-      !Array.isArray(day.stops)
+      typeof issue.destinationId !== "string" ||
+      typeof issue.issue !== "string" ||
+      (
+        issue.suggestedDurationMinutes !== null &&
+        (
+          typeof issue.suggestedDurationMinutes !== "number" ||
+          !Number.isInteger(issue.suggestedDurationMinutes)
+        )
+      )
     ) {
-      throw new Error("LLM changed itinerary day data");
+      throw new Error("Invalid feasibility issue fields");
     }
-
-    if (day.stops.length !== expectedDay.stops.length) {
-      throw new Error("LLM changed the number of stops");
-    }
-
-    const stops = day.stops.map((rawStop, stopIndex) => {
-      if (!rawStop || typeof rawStop !== "object") {
-        throw new Error("Invalid itinerary stop");
-      }
-
-      const stop = rawStop as Record<string, unknown>;
-      const expectedStop = expectedDay.stops[stopIndex];
-
-      if (
-        stop.destinationId !== expectedStop.destinationId ||
-        typeof stop.description !== "string"
-      ) {
-        throw new Error(
-          "LLM changed destination ordering or identity",
-        );
-      }
-
-      return {
-        destinationId: expectedStop.destinationId,
-        description: stop.description,
-      };
-    });
 
     return {
-      date: expectedDay.date,
-      description: day.description,
-      stops,
+      destinationId: issue.destinationId,
+      issue: issue.issue,
+      suggestedDurationMinutes:
+        issue.suggestedDurationMinutes as number | null,
     };
   });
 
   return {
     summary: result.summary,
-    highlights: result.highlights,
-    tradeoffs: result.tradeoffs,
-    days,
+    feasibility: {
+      status: feasibility.status as
+        | "FEASIBLE"
+        | "NEEDS_ATTENTION",
+      summary: feasibility.summary,
+      issues,
+    },
   };
 }
 
 export async function composeItinerary(
   input: OptimizationInput,
   candidate: CandidateItinerary,
+  research: DestinationResearch[],
 ): Promise<ItineraryComposition> {
-  const destinationDetails = input.destinations.map(
-    (destination) => ({
-      id: destination.id,
-      name: destination.name,
-      interests: input.trip.interests,
-    }),
-  );
-
   const prompt = `
-You are an experienced travel itinerary editor.
+You are a practical travel itinerary feasibility reviewer.
 
-Your task is to explain an already validated travel itinerary in useful, detailed and natural language.
-
-You are NOT responsible for planning or modifying the itinerary.
-
-STRICT RULES:
-1. Do not add, remove or reorder days.
-2. Do not add, remove or reorder destinations.
-3. Do not change destination IDs.
-4. Do not change dates or schedules.
-5. Do not invent travel times, distances, opening hours, coordinates or routes.
-6. Do not invent destination facilities, attractions, historical facts or services.
-7. Do not claim that a destination offers something unless that information is provided.
-8. Only generate descriptive text based on the supplied information.
-9. Return valid JSON only. Do not include markdown or explanations outside JSON.
+Review the supplied backend-generated itinerary.
 
 STRATEGY:
 ${candidate.strategy}
 
-TRIP INTERESTS:
-${JSON.stringify(input.trip.interests)}
+TRIP:
+${JSON.stringify({
+  startTime: input.trip.startTime,
+  endTime: input.trip.endTime,
+  interests: input.trip.interests,
+})}
 
-DESTINATIONS:
-${JSON.stringify(destinationDetails)}
+DESTINATION RESEARCH:
+${JSON.stringify(research)}
 
-VALIDATED ITINERARY:
+OPTIMIZED ITINERARY:
 ${JSON.stringify(candidate.days)}
 
-CONTENT REQUIREMENTS:
+Review:
+1. Is the allocated visit duration sufficient for the destination?
+2. Does it allow time for important must-do activities?
+3. Is the day too crowded?
+4. Does the schedule match the selected strategy?
+5. Are there obvious practical concerns?
 
-SUMMARY:
-Write a meaningful explanation of this itinerary.
-Explain its overall travel approach and what kind of experience it prioritizes.
-Use approximately 80-120 words.
-Avoid generic promotional language.
+IMPORTANT:
+- You are reviewing, not constructing the itinerary.
+- Do not invent travel times or distances.
+- Do not change dates, destinations or their order.
+- Do not claim that opening hours are verified.
+- Do not suggest a duration outside 15-240 minutes.
+- Consider the strategy when reviewing visit durations.
+- A short visit may be appropriate for Maximum Coverage.
+- A longer visit is expected for Relaxed.
+- Do not mark a schedule infeasible merely because it is busy.
+- Report only meaningful practical problems.
+- Return valid JSON only.
 
-HIGHLIGHTS:
-Provide 3-5 useful highlights.
-Explain what makes this particular itinerary useful or distinctive.
-Base every point on the actual itinerary.
-Avoid repeating the summary.
-
-TRADEOFFS:
-Provide 2-4 realistic tradeoffs.
-Explain limitations or compromises of this itinerary.
-Consider the number of destinations, schedule density and travel burden where supported by the supplied data.
-Do not invent problems.
-
-DAILY DESCRIPTIONS:
-Write a useful description for each day.
-Explain the flow of that day's planned destinations.
-Use approximately 40-70 words per day.
-Do not change the day's date or destinations.
-
-STOP DESCRIPTIONS:
-Write a concise description for each destination.
-Explain its role in the day's itinerary.
-Use approximately 20-40 words.
-Do not invent destination-specific facts.
-
-RETURN EXACTLY THIS JSON STRUCTURE:
+Required response:
 {
-  "summary": "string",
-  "highlights": ["string"],
-  "tradeoffs": ["string"],
-  "days": [
-    {
-      "date": "YYYY-MM-DD",
-      "description": "string",
-      "stops": [
-        {
-          "destinationId": "existing destination ID",
-          "description": "string"
-        }
-      ]
-    }
-  ]
+  "summary": "Strategy-specific itinerary explanation",
+  "feasibility": {
+    "status": "FEASIBLE",
+    "summary": "Practical feasibility assessment",
+    "issues": [
+      {
+        "destinationId": "existing-id",
+        "issue": "Explanation",
+        "suggestedDurationMinutes": 120
+      }
+    ]
+  }
 }
 `;
 
   try {
     const response = await llmService.generate(prompt, {
-      temperature: 0.5,
-      maxTokens: 4096,
+      temperature: 0.2,
+      maxTokens: 2048,
     });
 
-    return validateComposition(
+    const result = validateComposition(
       extractJSON(response.text),
-      candidate,
     );
+
+    const validIds = new Set(
+      candidate.visitedDestinationIds,
+    );
+
+    if (
+      result.feasibility.issues.some(
+        (issue) => !validIds.has(issue.destinationId),
+      )
+    ) {
+      throw new Error("LLM referenced an unscheduled destination");
+    }
+
+    return result;
   } catch (error) {
     console.error(
-      "Itinerary composition failed:",
+      "Feasibility review failed:",
       error instanceof Error ? error.message : error,
     );
 
@@ -263,11 +205,16 @@ RETURN EXACTLY THIS JSON STRUCTURE:
 export async function composeItineraries(
   input: OptimizationInput,
   candidates: CandidateItinerary[],
+  research: DestinationResearch[],
 ) {
   return Promise.all(
     candidates.map(async (candidate) => ({
       ...candidate,
-      aiContent: await composeItinerary(input, candidate),
+      aiContent: await composeItinerary(
+        input,
+        candidate,
+        research,
+      ),
     })),
   );
 }

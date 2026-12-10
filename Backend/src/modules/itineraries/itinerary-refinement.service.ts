@@ -2,7 +2,7 @@ import { prisma } from "../../lib/prisma";
 import { llmService } from "../../integrations/llm/llm.service";
 import { getTripById } from "../trips/trip.service";
 import { buildTripTravelMatrix } from "../routing/routing.service";
-import { estimateVisitDurationsWithAI } from "../optimization/duration-estimation.service";
+import { researchDestinationsWithAI } from "../optimization/duration-estimation.service";
 import { generateCandidate } from "../optimization/candidate-generation.service";
 import { composeItinerary } from "../optimization/itinerary-composition.service";
 import type {
@@ -250,14 +250,14 @@ export async function refineItinerary(
     );
   }
 
-  const durations = await estimateVisitDurationsWithAI(destinations);
+  const destinationResearch = await researchDestinationsWithAI(input);
 
   let candidate;
 
   try {
     candidate = generateCandidate(
       input,
-      durations,
+      destinationResearch.durations[instructions.strategy],
       instructions.strategy,
       {
         maxStopsPerDay: instructions.maxStopsPerDay ?? undefined,
@@ -273,7 +273,11 @@ export async function refineItinerary(
     );
   }
 
-  const composition = await composeItinerary(input, candidate);
+  const composition = await composeItinerary(
+    input,
+    candidate,
+    destinationResearch.research,
+  );
 
   return prisma.itinerary.create({
     data: {
@@ -281,7 +285,12 @@ export async function refineItinerary(
       strategy: candidate.strategy,
       score: candidate.score,
       status: "DRAFT",
-      aiContent: JSON.parse(JSON.stringify(composition)),
+      aiContent: JSON.parse(
+        JSON.stringify({
+          ...composition,
+          destinationResearch: destinationResearch.research,
+        }),
+      ),
       days: {
         create: candidate.days.map((day) => ({
           date: new Date(`${day.date}T00:00:00.000Z`),
