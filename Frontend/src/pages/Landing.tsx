@@ -14,6 +14,14 @@ import {
   X,
   UserRound,
   LogOut,
+  CalendarDays,
+  ShieldCheck,
+  BrainCircuit,
+  Database,
+  Code2,
+  MapPinned,
+  ChevronRight,
+  Zap,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
@@ -30,9 +38,7 @@ export default function Landing() {
 
   const mobileNavClass = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2 text-sm font-semibold transition ${
-      isActive
-        ? "text-blue-600"
-        : "text-gray-700 hover:text-blue-500"
+      isActive ? "text-blue-600" : "text-gray-700 hover:text-blue-500"
     }`;
 
   const handleLogout = () => {
@@ -45,19 +51,52 @@ export default function Landing() {
       icon: <Sparkles size={24} />,
       title: "AI-Powered Planning",
       description:
-        "Generate personalized travel itineraries based on your interests, preferences, and available time.",
+        "Generate personalized multi-day itineraries based on your destinations, interests, group size and available time.",
     },
     {
       icon: <Route size={24} />,
       title: "Smart Route Optimization",
       description:
-        "Plan efficient routes using real-world distances, travel times, and location data.",
+        "Generate constraint-aware travel routes using real-world distances, travel times and transportation preferences.",
     },
     {
       icon: <Compass size={24} />,
-      title: "Three Travel Styles",
+      title: "Destination Intelligence",
       description:
-        "Compare Balanced, Relaxed, and Maximum Coverage itineraries to find your ideal travel experience.",
+        "Discover destination highlights, famous attractions, must-do activities, exploration durations and practical travel tips.",
+    },
+    {
+      icon: <ShieldCheck size={24} />,
+      title: "Practical Feasibility Checks",
+      description:
+        "Evaluate itinerary schedules against destination availability, travel times and daily time constraints.",
+    },
+  ];
+
+  const strategies = [
+    {
+      name: "Balanced",
+      label: "BALANCED",
+      description:
+        "A practical mix of destination coverage, exploration and comfort.",
+      color: "blue",
+      icon: <Compass size={21} />,
+    },
+    {
+      name: "Relaxed",
+      label: "RELAXED",
+      description:
+        "Spend more time exploring each destination with a comfortable pace.",
+      color: "green",
+      icon: <Clock size={21} />,
+    },
+    {
+      name: "Maximum Coverage",
+      label: "MAXIMUM_COVERAGE",
+      description:
+        "Prioritize visiting more destinations within your available schedule.",
+      color: "purple",
+      icon: <Zap size={21} />,
     },
   ];
 
@@ -66,34 +105,70 @@ export default function Landing() {
       number: "01",
       title: "Choose your destinations",
       description:
-        "Select the places you want to explore and build your travel list.",
+        "Search for places and select the destinations you want to explore.",
     },
     {
       number: "02",
-      title: "Set your preferences",
+      title: "Configure your trip",
       description:
-        "Tell us about your interests, transportation, group, and schedule.",
+        "Set your travel dates, schedule, transportation, group size and interests.",
     },
     {
       number: "03",
-      title: "Generate your itineraries",
+      title: "Generate three itineraries",
       description:
-        "Let Explovora create three optimized travel plans for your trip.",
+        "Explovora constructs different travel plans using destination research and route information.",
     },
     {
       number: "04",
-      title: "Choose your journey",
+      title: "Compare and select",
       description:
-        "Compare your options and select the itinerary that suits you best.",
+        "Review schedules, destination insights and feasibility assessments before selecting your itinerary.",
+    },
+  ];
+
+  const technologies = [
+    {
+      name: "React",
+      category: "Frontend",
+      icon: <Code2 size={22} />,
+    },
+    {
+      name: "TypeScript",
+      category: "Frontend & Backend",
+      icon: <Code2 size={22} />,
+    },
+    {
+      name: "Tailwind CSS",
+      category: "Styling",
+      icon: <Zap size={22} />,
+    },
+    {
+      name: "Node.js & Express",
+      category: "Backend",
+      icon: <Route size={22} />,
+    },
+    {
+      name: "PostgreSQL & Prisma",
+      category: "Database",
+      icon: <Database size={22} />,
+    },
+    {
+      name: "Google Places & MapBox",
+      category: "Geospatial Data",
+      icon: <MapPinned size={22} />,
+    },
+    {
+      name: "Google Gemma",
+      category: "LLM Integration",
+      icon: <BrainCircuit size={22} />,
     },
   ];
 
   return (
     <div className="min-h-screen bg-white text-gray-900">
-      {/* Navbar */}
       <header className="sticky top-0 z-50 border-b border-gray-100 bg-white/95 backdrop-blur">
         <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4 lg:px-8">
-          {/* Logo */}
           <Link to="/" className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500 text-white">
               <Plane size={22} />
@@ -104,7 +179,6 @@ export default function Landing() {
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
           <div className="hidden items-center gap-8 md:flex">
             <a
               href="#home"
@@ -126,23 +200,23 @@ export default function Landing() {
             >
               How It Works
             </a>
+
+            <a
+              href="#technology"
+              className="text-sm font-medium text-gray-600 transition hover:text-blue-500"
+            >
+              Technology
+            </a>
           </div>
 
-          {/* Desktop Actions */}
           <div className="hidden items-center gap-3 md:flex">
             {user ? (
               <>
-                <NavLink
-                  to="/dashboard"
-                  className={desktopNavClass}
-                >
+                <NavLink to="/dashboard" className={desktopNavClass}>
                   Dashboard
                 </NavLink>
 
-                <NavLink
-                  to="/profile"
-                  className={desktopNavClass}
-                >
+                <NavLink to="/profile" className={desktopNavClass}>
                   <UserRound size={16} />
                   <span>Profile</span>
                 </NavLink>
@@ -174,7 +248,6 @@ export default function Landing() {
             )}
           </div>
 
-          {/* Mobile Menu Button */}
           <button
             className="text-gray-700 md:hidden"
             onClick={() => setMenuOpen(!menuOpen)}
@@ -185,7 +258,6 @@ export default function Landing() {
           </button>
         </nav>
 
-        {/* Mobile Navigation */}
         {menuOpen && (
           <div className="border-t border-gray-100 bg-white px-6 py-5 md:hidden">
             <div className="flex flex-col gap-5">
@@ -211,6 +283,14 @@ export default function Landing() {
                 className="text-sm font-medium text-gray-700 hover:text-blue-500"
               >
                 How It Works
+              </a>
+
+              <a
+                href="#technology"
+                onClick={() => setMenuOpen(false)}
+                className="text-sm font-medium text-gray-700 hover:text-blue-500"
+              >
+                Technology
               </a>
 
               {user ? (
@@ -264,7 +344,6 @@ export default function Landing() {
         )}
       </header>
 
-      {/* Hero */}
       <section
         id="home"
         className="relative overflow-hidden bg-gradient-to-br from-blue-50 via-white to-indigo-50"
@@ -272,11 +351,11 @@ export default function Landing() {
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-blue-100/60 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-40 -left-32 h-96 w-96 rounded-full bg-indigo-100/50 blur-3xl" />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-6 py-24 lg:grid-cols-2 lg:px-8 lg:py-32">
+        <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-6 py-20 lg:grid-cols-2 lg:px-8 lg:py-28">
           <div>
             <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-blue-100 bg-white px-4 py-2 text-sm font-medium text-blue-600 shadow-sm">
               <Sparkles size={16} />
-              Smarter travel starts here
+              Intelligent travel planning
             </div>
 
             <h1 className="max-w-2xl text-5xl font-bold leading-tight tracking-tight text-gray-950 sm:text-6xl lg:text-7xl">
@@ -289,9 +368,9 @@ export default function Landing() {
 
             <p className="mt-7 max-w-xl text-lg leading-8 text-gray-600">
               Turn your travel ideas into intelligently organized journeys.
-              Explovora combines AI-powered planning with real-world travel
-              data to create personalized itineraries that match your
-              interests, schedule, and travel style.
+              Explovora combines generative AI with real-world geographic
+              data to create personalized, constraint-aware itineraries
+              around your destinations, interests and schedule.
             </p>
 
             <div className="mt-10 flex flex-wrap gap-4">
@@ -314,21 +393,25 @@ export default function Landing() {
             <div className="mt-10 flex flex-wrap gap-x-7 gap-y-3 text-sm text-gray-500">
               <span className="flex items-center gap-2">
                 <CheckCircle2 size={17} className="text-green-500" />
-                Personalized itineraries
+                Three itinerary strategies
               </span>
 
               <span className="flex items-center gap-2">
                 <CheckCircle2 size={17} className="text-green-500" />
-                Optimized travel routes
+                Real-world travel data
+              </span>
+
+              <span className="flex items-center gap-2">
+                <CheckCircle2 size={17} className="text-green-500" />
+                Practical feasibility checks
               </span>
             </div>
           </div>
 
-          {/* Hero Visual */}
           <div className="relative mx-auto w-full max-w-lg">
             <div className="absolute inset-5 rounded-[2rem] bg-blue-200/40 blur-2xl" />
 
-            <div className="relative rounded-3xl border border-white bg-white p-6 shadow-2xl shadow-blue-100">
+            <div className="relative rounded-3xl border border-white bg-white p-5 shadow-2xl shadow-blue-100 sm:p-6">
               <div className="flex items-center justify-between border-b border-gray-100 pb-5">
                 <div>
                   <p className="text-sm text-gray-500">
@@ -345,83 +428,135 @@ export default function Landing() {
                 </div>
               </div>
 
-              <div className="mt-6 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 p-6 text-white">
+              <div className="mt-5 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 p-5 text-white">
                 <div className="flex items-center gap-2 text-sm text-blue-100">
                   <Sparkles size={16} />
-                  AI-generated travel plan
+                  Your AI-generated itinerary
                 </div>
 
                 <h3 className="mt-3 text-2xl font-bold">
-                  Your journey, optimized.
+                  Three ways to explore.
                 </h3>
 
                 <p className="mt-2 text-sm leading-6 text-blue-100">
-                  A travel plan built around your preferences and available
-                  time.
+                  Compare different travel strategies and choose the
+                  journey that suits you.
                 </p>
 
-                <div className="mt-6 grid grid-cols-3 gap-2">
-                  {["Balanced", "Relaxed", "Maximum"].map((style) => (
+                <div className="mt-5 grid grid-cols-3 gap-2">
+                  {[
+                    { name: "Balanced", icon: <Compass size={15} /> },
+                    { name: "Relaxed", icon: <Clock size={15} /> },
+                    { name: "Maximum", icon: <Zap size={15} /> },
+                  ].map((style) => (
                     <div
-                      key={style}
-                      className="rounded-xl border border-white/20 bg-white/10 px-2 py-3 text-center text-xs font-semibold"
+                      key={style.name}
+                      className="rounded-xl border border-white/20 bg-white/10 px-2 py-3 text-center"
                     >
-                      {style}
+                      <div className="flex justify-center">
+                        {style.icon}
+                      </div>
+                      <p className="mt-2 text-xs font-semibold">
+                        {style.name}
+                      </p>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="mt-6 space-y-5">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-500">
-                    <MapPin size={21} />
-                  </div>
+              <div className="mt-6">
+                <div className="mb-4 flex items-center justify-between">
+                  <h4 className="font-bold text-gray-900">
+                    Sample daily itinerary
+                  </h4>
 
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-800">
-                      Discover destinations
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      Select places you want to visit
-                    </p>
-                  </div>
-
-                  <CheckCircle2 size={19} className="text-green-500" />
+                  <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+                    Feasibility reviewed
+                  </span>
                 </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-500">
-                    <Route size={21} />
+                <div className="space-y-4">
+                  <div className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-100 text-blue-600">
+                        <MapPin size={17} />
+                      </div>
+                      <div className="mt-2 h-9 w-px bg-blue-200" />
+                    </div>
+
+                    <div className="flex-1 pb-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-gray-800">
+                          First destination
+                        </p>
+                        <span className="text-xs text-gray-500">
+                          09:00 AM
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-gray-500">
+                        Destination exploration
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-800">
-                      Optimize your routes
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      Travel efficiently between destinations
-                    </p>
+                  <div className="flex gap-3">
+                    <div className="flex flex-col items-center">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-indigo-600">
+                        <Route size={17} />
+                      </div>
+                      <div className="mt-2 h-9 w-px bg-blue-200" />
+                    </div>
+
+                    <div className="flex-1 pb-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-gray-800">
+                          Travel to next stop
+                        </p>
+                        <span className="text-xs text-gray-500">
+                          Route duration
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-gray-500">
+                        Travel time from route data
+                      </p>
+                    </div>
                   </div>
 
-                  <CheckCircle2 size={19} className="text-green-500" />
+                  <div className="flex gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                      <MapPinned size={17} />
+                    </div>
+
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-gray-800">
+                          Next destination
+                        </p>
+                        <span className="text-xs text-gray-500">
+                          Scheduled stop
+                        </span>
+                      </div>
+
+                      <p className="mt-1 text-xs text-gray-500">
+                        Continue exploring your journey
+                      </p>
+                    </div>
+                  </div>
                 </div>
+              </div>
 
-                <div className="flex items-center gap-4">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-500">
-                    <Clock size={21} />
-                  </div>
+              <div className="mt-6 flex items-center gap-3 rounded-xl border border-green-100 bg-green-50 p-3">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-green-600" />
 
-                  <div className="flex-1">
-                    <p className="font-semibold text-gray-800">
-                      Make time count
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      Fit your journey into your schedule
-                    </p>
-                  </div>
-
-                  <CheckCircle2 size={19} className="text-green-500" />
+                <div>
+                  <p className="text-sm font-semibold text-green-800">
+                    Practical schedule assessment
+                  </p>
+                  <p className="mt-1 text-xs text-green-700">
+                    Review timing and travel constraints before selecting a plan.
+                  </p>
                 </div>
               </div>
             </div>
@@ -432,9 +567,9 @@ export default function Landing() {
               </div>
 
               <div>
-                <p className="text-xs text-gray-500">Smart routes</p>
+                <p className="text-xs text-gray-500">Route planning</p>
                 <p className="text-sm font-bold text-gray-800">
-                  Less travel time
+                  Real-world travel data
                 </p>
               </div>
             </div>
@@ -455,7 +590,6 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* Features */}
       <section id="features" className="bg-white px-6 py-24 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-2xl text-center">
@@ -464,30 +598,30 @@ export default function Landing() {
             </span>
 
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-              Everything you need for a smarter journey
+              More than just an itinerary generator
             </h2>
 
             <p className="mt-5 leading-7 text-gray-500">
-              Spend less time figuring out your trip and more time enjoying
-              the places you visit.
+              From researching destinations to evaluating travel schedules,
+              Explovora brings the essential parts of trip planning together.
             </p>
           </div>
 
-          <div className="mt-16 grid gap-7 md:grid-cols-3">
+          <div className="mt-16 grid gap-7 sm:grid-cols-2 lg:grid-cols-4">
             {features.map((feature) => (
               <div
                 key={feature.title}
-                className="rounded-2xl border border-gray-100 bg-white p-8 shadow-sm transition hover:-translate-y-2 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-50"
+                className="rounded-2xl border border-gray-100 bg-white p-7 shadow-sm transition hover:-translate-y-2 hover:border-blue-100 hover:shadow-xl hover:shadow-blue-50"
               >
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-500">
                   {feature.icon}
                 </div>
 
-                <h3 className="mt-7 text-xl font-bold text-gray-900">
+                <h3 className="mt-7 text-lg font-bold text-gray-900">
                   {feature.title}
                 </h3>
 
-                <p className="mt-4 leading-7 text-gray-500">
+                <p className="mt-4 text-sm leading-7 text-gray-500">
                   {feature.description}
                 </p>
               </div>
@@ -496,10 +630,62 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* How It Works */}
+      <section className="bg-gray-50 px-6 py-24 lg:px-8">
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="text-sm font-bold uppercase tracking-widest text-blue-500">
+              Choose your experience
+            </span>
+
+            <h2 className="mt-4 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+              Three strategies. One journey.
+            </h2>
+
+            <p className="mt-5 leading-7 text-gray-500">
+              Different travelers have different priorities. Compare three
+              itinerary strategies and choose the one that matches yours.
+            </p>
+          </div>
+
+          <div className="mt-14 grid gap-6 md:grid-cols-3">
+            {strategies.map((strategy) => (
+              <div
+                key={strategy.label}
+                className="rounded-2xl border border-gray-200 bg-white p-7 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
+              >
+                <div
+                  className={`flex h-12 w-12 items-center justify-center rounded-xl ${
+                    strategy.color === "blue"
+                      ? "bg-blue-50 text-blue-600"
+                      : strategy.color === "green"
+                        ? "bg-green-50 text-green-600"
+                        : "bg-purple-50 text-purple-600"
+                  }`}
+                >
+                  {strategy.icon}
+                </div>
+
+                <h3 className="mt-6 text-xl font-bold text-gray-900">
+                  {strategy.name}
+                </h3>
+
+                <p className="mt-3 min-h-[72px] text-sm leading-7 text-gray-500">
+                  {strategy.description}
+                </p>
+
+                <div className="mt-6 flex items-center gap-2 border-t border-gray-100 pt-5 text-sm font-semibold text-blue-600">
+                  <CheckCircle2 size={17} />
+                  Separate optimized itinerary
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section
         id="how-it-works"
-        className="bg-gray-50 px-6 py-24 lg:px-8"
+        className="bg-white px-6 py-24 lg:px-8"
       >
         <div className="mx-auto max-w-7xl">
           <div className="mx-auto max-w-2xl text-center">
@@ -508,17 +694,20 @@ export default function Landing() {
             </span>
 
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
-              From travel ideas to ready-to-go plans
+              From travel ideas to organized plans
             </h2>
 
             <p className="mt-5 leading-7 text-gray-500">
-              Your next journey is just four simple steps away.
+              Plan your next journey through four straightforward steps.
             </p>
           </div>
 
           <div className="mt-16 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
             {steps.map((step) => (
-              <div key={step.number} className="relative">
+              <div
+                key={step.number}
+                className="rounded-2xl border border-gray-100 bg-white p-6 transition hover:border-blue-100 hover:shadow-lg"
+              >
                 <span className="text-5xl font-bold text-blue-100">
                   {step.number}
                 </span>
@@ -527,16 +716,64 @@ export default function Landing() {
                   {step.title}
                 </h3>
 
-                <p className="mt-3 leading-7 text-gray-500">
+                <p className="mt-3 text-sm leading-7 text-gray-500">
                   {step.description}
                 </p>
+
+                <div className="mt-6 flex items-center text-blue-500">
+                  <ChevronRight size={20} />
+                </div>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* CTA */}
+      <section
+        id="technology"
+        className="bg-gray-50 px-6 py-24 lg:px-8"
+      >
+        <div className="mx-auto max-w-7xl">
+          <div className="mx-auto max-w-2xl text-center">
+            <span className="text-sm font-bold uppercase tracking-widest text-blue-500">
+              Under the hood
+            </span>
+
+            <h2 className="mt-4 text-3xl font-bold tracking-tight text-gray-900 sm:text-4xl">
+              Built with modern technologies
+            </h2>
+
+            <p className="mt-5 leading-7 text-gray-500">
+              A full-stack application combining modern web technologies,
+              geospatial services and generative AI.
+            </p>
+          </div>
+
+          <div className="mx-auto mt-14 grid max-w-5xl gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {technologies.map((technology) => (
+              <div
+                key={technology.name}
+                className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-5 transition hover:border-blue-200 hover:shadow-md"
+              >
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+                  {technology.icon}
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">
+                    {technology.name}
+                  </h3>
+
+                  <p className="mt-1 text-xs text-gray-500">
+                    {technology.category}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="px-6 py-24 lg:px-8">
         <div className="mx-auto max-w-5xl overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-16 text-center shadow-xl shadow-blue-100 sm:px-16">
           <Sparkles className="mx-auto text-blue-100" size={34} />
@@ -546,8 +783,8 @@ export default function Landing() {
           </h2>
 
           <p className="mx-auto mt-5 max-w-2xl leading-7 text-blue-100">
-            Stop juggling destinations, routes, and schedules. Let
-            Explovora bring your entire journey together.
+            Bring your destinations, preferences and schedule together.
+            Let Explovora help you build a journey that works for you.
           </p>
 
           <Link
@@ -560,7 +797,6 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="border-t border-gray-100 bg-white px-6 py-8 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 sm:flex-row">
           <Link to="/" className="flex items-center gap-2">

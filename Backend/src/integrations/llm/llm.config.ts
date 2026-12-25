@@ -17,7 +17,7 @@ export function getLLMClient(): OpenAI {
     llmClient = new OpenAI({
       apiKey: getRequiredEnv("LLM_API_KEY"),
       baseURL: getRequiredEnv("LLM_BASE_URL"),
-      timeout: 15000,
+      timeout: 90000,
       maxRetries: 2,
     });
   }
